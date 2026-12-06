@@ -27,3 +27,7 @@ E2FS_VER=1.47.3              # e2fsprogs: kalıcı depolama diski için mkfs.ext
 # Hazır kurulu araçlar (Ubuntu paketleri + glibc çalışma zamanı; scripts/build-araclar.sh)
 ARACLAR_UBUNTU=noble
 ARACLAR_PAKETLER="gcc make binutils libc6-dev vim htop iproute2 iputils-ping tar gzip bzip2 libc-bin"
+
+# Linux Mint görünüm paketi (axsos-gorunum): AxsOS teması Mint-Y'den türetilir
+MINT_THEMES_REPO=https://github.com/linuxmint/mint-themes
+MINT_THEMES_REF=168c6f99aa9eaa0f7cfeca3d20bb2a1c4ec53c04

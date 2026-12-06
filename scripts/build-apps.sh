@@ -18,7 +18,7 @@ CFLAGS=(-O2 -std=gnu11 -Wall -Wextra -Werror -Wno-format-truncation -I"$ROOT/axs
 # 1) simge üreticisi (host'ta çalışır)
 log "Simge üreticisi derleniyor (host)..."
 gcc "${CFLAGS[@]}" -o "$W/mkicon" "$ROOT/apps/mkicon.c" \
-    "$ROOT"/axsde/{gfx,font,icons,ui}.c -lm
+    "$ROOT"/axsde/{gfx,font,icons,ui,duvar}.c -lm
 export AXSDE_FONTS="$FONTS"
 
 # 2) libaxsapp nesneleri (musl, statik)

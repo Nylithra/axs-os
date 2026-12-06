@@ -55,7 +55,7 @@ install -Dm644 "$ROOT/axs-ek/deb/axs-kabuk.desktop" "$K/usr/share/applications/a
 install -Dm644 "$ROOT/axs-ek/deb/axs.desktop" "$K/usr/share/applications/axs-calistir.desktop"
 install -Dm644 "$ROOT/axs-ek/deb/axs-mime.xml" "$K/usr/share/mime/packages/axs.xml"
 install -Dm644 "$ROOT/gorseller/axsos-logo.png" "$K/usr/share/pixmaps/axs.png"
-for v in gtksourceview-3.0 gtksourceview-4 gtksourceview-5; do
+for v in gtksourceview-3.0 gtksourceview-4 gtksourceview-5 libgedit-gtksourceview-300; do
     install -Dm644 "$ROOT/axs-ek/deb/axs.lang" "$K/usr/share/$v/language-specs/axs.lang"
 done
 install -Dm644 "$SRC/LICENSE" "$K/usr/share/doc/axs/copyright"

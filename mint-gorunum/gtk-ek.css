@@ -1,0 +1,32 @@
+
+/* ---- AxsOS ekleri: trafik ışığı pencere düğmeleri (AxsDE gibi) ---- */
+headerbar button.titlebutton.close,
+.titlebar button.titlebutton.close { background-color: transparent; background-image: -gtk-gradient(radial, center center, 0, center center, 0.5, to(#ff5f57), to(transparent)); color: transparent; }
+headerbar button.titlebutton.close:hover,
+.titlebar button.titlebutton.close:hover { background-image: -gtk-gradient(radial, center center, 0, center center, 0.5, to(#ff7b74), to(transparent)); color: rgba(40, 10, 20, 0.75); }
+headerbar button.titlebutton.close:active,
+.titlebar button.titlebutton.close:active { background-image: -gtk-gradient(radial, center center, 0, center center, 0.5, to(#e0443c), to(transparent)); color: rgba(40, 10, 20, 0.85); }
+headerbar button.titlebutton.close:backdrop,
+.titlebar button.titlebutton.close:backdrop,
+headerbar button.titlebutton.close:hover:backdrop,
+.titlebar button.titlebutton.close:hover:backdrop { background-image: -gtk-gradient(radial, center center, 0, center center, 0.5, to(#3c3c56), to(transparent)); color: transparent; }
+headerbar button.titlebutton.minimize,
+.titlebar button.titlebutton.minimize { background-color: transparent; background-image: -gtk-gradient(radial, center center, 0, center center, 0.5, to(#febc2e), to(transparent)); color: transparent; }
+headerbar button.titlebutton.minimize:hover,
+.titlebar button.titlebutton.minimize:hover { background-image: -gtk-gradient(radial, center center, 0, center center, 0.5, to(#ffcb55), to(transparent)); color: rgba(40, 10, 20, 0.75); }
+headerbar button.titlebutton.minimize:active,
+.titlebar button.titlebutton.minimize:active { background-image: -gtk-gradient(radial, center center, 0, center center, 0.5, to(#e0a210), to(transparent)); color: rgba(40, 10, 20, 0.85); }
+headerbar button.titlebutton.minimize:backdrop,
+.titlebar button.titlebutton.minimize:backdrop,
+headerbar button.titlebutton.minimize:hover:backdrop,
+.titlebar button.titlebutton.minimize:hover:backdrop { background-image: -gtk-gradient(radial, center center, 0, center center, 0.5, to(#3c3c56), to(transparent)); color: transparent; }
+headerbar button.titlebutton.maximize,
+.titlebar button.titlebutton.maximize { background-color: transparent; background-image: -gtk-gradient(radial, center center, 0, center center, 0.5, to(#28c840), to(transparent)); color: transparent; }
+headerbar button.titlebutton.maximize:hover,
+.titlebar button.titlebutton.maximize:hover { background-image: -gtk-gradient(radial, center center, 0, center center, 0.5, to(#4ad75f), to(transparent)); color: rgba(40, 10, 20, 0.75); }
+headerbar button.titlebutton.maximize:active,
+.titlebar button.titlebutton.maximize:active { background-image: -gtk-gradient(radial, center center, 0, center center, 0.5, to(#1ea935), to(transparent)); color: rgba(40, 10, 20, 0.85); }
+headerbar button.titlebutton.maximize:backdrop,
+.titlebar button.titlebutton.maximize:backdrop,
+headerbar button.titlebutton.maximize:hover:backdrop,
+.titlebar button.titlebutton.maximize:hover:backdrop { background-image: -gtk-gradient(radial, center center, 0, center center, 0.5, to(#3c3c56), to(transparent)); color: transparent; }

@@ -44,10 +44,12 @@ jobs:
       - name: Derle
         run: ./build.sh
 
-      - name: Axs .deb paketi (Linux Mint / Ubuntu / Debian) ve testi
+      - name: Linux Mint paketleri (Axs dili .deb + AxsOS görünümü) ve testleri
         run: |
           ./build.sh deb
           scripts/ci-deb-test.sh
+          ./build.sh gorunum
+          scripts/ci-gorunum-test.sh
 
       - name: ISO açılış testi (metin + masaüstü)
         run: scripts/ci-test.sh
@@ -70,7 +72,7 @@ jobs:
         id: info
         run: |
           cd build/out
-          sha256sum axsos.iso axs-linux.deb > SHA256SUMS
+          sha256sum axsos.iso axs-linux.deb axsos-gorunum.deb > SHA256SUMS
           echo "size=$(du -h axsos.iso | cut -f1)" >> "$GITHUB_OUTPUT"
           echo "short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
           echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
@@ -84,6 +86,7 @@ jobs:
             build/out/axsos.iso
             build/out/SHA256SUMS
             build/out/axs-linux.deb
+            build/out/axsos-gorunum.deb
             build/out/ekran.png
             build/out/test-seri.log
             build/out/tarayici-seri.log
@@ -117,6 +120,10 @@ jobs:
           **Axs, Linux Mint / Ubuntu / Debian için:** \`axs-linux.deb\` dosyasını indirip çift tıklayın ya da
           \`sudo apt install ./axs-linux.deb\`. Axs dili ve \`use arayuz\` (pencereler GTK ile, sistem temasında)
           kurulur; \`.axs\` dosyaları çift tıkla çalışır, Xed'de renklendirilir.
+
+          **Linux Mint'i AxsOS gibi göster:** \`axsos-gorunum.deb\` kurulup \`axsos-gorunum\` çalıştırılınca
+          AxsOS teması, simgeleri, duvar kâğıtları, üst çubuk + dock ve trafik ışığı pencere düğmeleri gelir
+          (Cinnamon). Önceki ayarlar yedeklenir: \`axsos-gorunum geri-al\`.
 
           **Kalıcı depolama:** sanal makineye boş bir disk ekleyin (ör. \`qemu-img create -f qcow2 veri.qcow2 20G\`,
           QEMU'ya \`-drive file=veri.qcow2,if=virtio\`); AxsOS ilk açılışta Ayarlar > Depolama'dan tek tıkla
@@ -160,7 +167,7 @@ jobs:
         run: |
           gh release delete son-surum --yes --cleanup-tag 2>/dev/null || true
           EK=""; for f in firefox-masaustu.png wta-masaustu.png firefox.png chrome.png; do [ -f "build/out/$f" ] && EK="$EK build/out/$f"; done
-          gh release create son-surum build/out/axsos.iso build/out/axs-linux.deb build/out/SHA256SUMS build/out/ekran.png $EK \
+          gh release create son-surum build/out/axsos.iso build/out/axs-linux.deb build/out/axsos-gorunum.deb build/out/SHA256SUMS build/out/ekran.png $EK \
             --title "AxsOS son sürüm (${{ steps.info.outputs.short }})" \
             --notes-file build/out/NOTLAR.md --prerelease --target "$GITHUB_SHA"
 
@@ -169,5 +176,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" build/out/axsos.iso build/out/axs-linux.deb build/out/SHA256SUMS build/out/ekran.png \
+          gh release create "$GITHUB_REF_NAME" build/out/axsos.iso build/out/axs-linux.deb build/out/axsos-gorunum.deb build/out/SHA256SUMS build/out/ekran.png \
             --title "AxsOS $GITHUB_REF_NAME" --notes-file build/out/NOTLAR.md

@@ -59,3 +59,20 @@ Axs dilini ve `use arayuz` kolay arayüz kütüphanesini AxsOS'a kurmadan kendi 
 
 Pencereler GTK 3 ile sistemin kendi temasında çizilir; `.axs` dosyaları çift tıkla çalışır ve Xed'de
 renklendirilir. Belgeler: `/usr/lib/axs/docs/arayuz.md`. Kaldırmak için: `sudo apt remove axs`.
+
+## Linux Mint'i AxsOS gibi göster
+
+[axsos-gorunum.deb](https://github.com/Nylithra/axs-os/releases/download/son-surum/axsos-gorunum.deb) Linux Mint'e
+(Cinnamon) AxsOS görünümünü getirir: koyu mor AxsOS teması, AxsOS simgeleri, 5 AxsOS duvar kâğıdı, üstte çubuk
+(Axs menüsü, ortada saat) + altta dock (Plank), kırmızı/sarı/yeşil pencere düğmeleri, Inter / JetBrains Mono yazı tipleri
+ve AxsOS terminal renkleri.
+
+```sh
+sudo apt install ./axsos-gorunum.deb
+axsos-gorunum                 # uygula (önceki ayarlar ~/.config/axsos-gorunum'a yedeklenir)
+axsos-gorunum geri-al         # eski görünüme dön
+axsos-gorunum duvar gun-batimi
+sudo axsos-gorunum giris-ekrani   # giriş ekranı da (geri: sudo axsos-gorunum giris-ekrani geri-al)
+```
+
+Menüde **AxsOS Görünümü** ile de açılır. MATE ve Xfce'de tema, simgeler ve duvar kâğıdı uygulanır.

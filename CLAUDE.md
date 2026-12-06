@@ -30,6 +30,7 @@ Tek komutla derlenir; QEMU'da ve BIOS/UEFI ile açılan bir ISO olarak çalış�
 | `sudo ./build.sh tarayici` | Uzak depo paketleri: `tarayici-ortami` (Ubuntu kütüphaneleri + Xvfb + xkopru), `firefox`, `google-chrome`, `wta` → `build/uzak-depo/` (debootstrap + root ister; `./build.sh`'e dahil değil, CI yapar). |
 | `./build.sh deps` | Eksik derleme paketlerini kurar (sudo apt-get). |
 | `./build.sh deb` | Axs dili + `use arayuz` için Linux Mint/Ubuntu/Debian paketi → `build/out/axs_<sürüm>_all.deb` (`./build.sh`'e dahil değil, CI yapar). `scripts/ci-deb-test.sh` kurup `axs` ve GTK penceresini Xvfb'de dener, `axs-linux.deb` kopyasını çıkarır. |
+| `./build.sh gorunum` | Linux Mint (Cinnamon) için AxsOS görünüm paketi → `build/out/axsos-gorunum.deb`: "AxsOS" teması (linuxmint/mint-themes `MINT_THEMES_REF` Mint-Y-Dark'tan AxsOS renkleriyle sassc ile; trafik ışığı pencere düğmeleri), "AxsOS" simge teması ve 5 duvar kâğıdı (`mkicon icon ic-*` / `mkicon duvar`), Plank teması, `axsos-gorunum` aracı (uygula/geri-al/duvar/giris-ekrani; ayarları `~/.config/axsos-gorunum`'a yedekler). Önce `./build.sh axsde` (stb + yazı tipleri). `scripts/ci-gorunum-test.sh` dener. |
 | `AXSOS_BUILD=/yol ./build.sh` | Derleme klasörünü değiştirir (`run.sh` de aynı değişkeni okur). |
 | `./build.sh clean` | `build/` çıktılarını siler, `build/downloads/` korunur. |
 | `./run.sh` | Metin kipi: kernel + initramfs, `-nographic`. Çıkış: `poweroff` ya da `Ctrl-a x`. |
@@ -70,7 +71,7 @@ axpkg/axpkg.c             Paket yöneticisi (C)
 axsde/                    Masaüstü ortamı (C): wm.c pencere yöneticisi/birleştirici, gfx.c çizim,
                           font.c metin, term.c terminal öykünücüsü, input.c klavye/fare,
                           fb.c DRM/fbdev, apps.c uygulama kaydı, ext.c dış uygulama sunucusu (ADP),
-                          img.c PNG/JPG (stb_image), app_*.c yerleşik uygulamalar
+                          img.c PNG/JPG (stb_image), duvar.c duvar kâğıtları, app_*.c yerleşik uygulamalar
 axsde/adp.h               AxsDE uygulama protokolü (soket mesajları)
 axsde/client/             libaxsapp: dış grafik uygulamaların kütüphanesi (axsapp.h)
 apps/<ad>/                Market uygulamaları: main.c + app.conf (paket bilgisi)
@@ -80,6 +81,7 @@ apps/arayuz/              Kolay arayüz sunucusu: stdin komutlarıyla pencere ku
 axs-ek/                   Axs ekleri: axsarayuz.py ("use arayuz"), arayuz.md belgesi, ornekler/ (build-axs kurar);
                           arayuz_gtk.py (AxsOS dışı için GTK 3 arayuz sunucusu) ve deb/ (masaüstü, MIME, axs-ac,
                           GtkSourceView axs.lang) → build-deb.sh
+mint-gorunum/             axsos-gorunum aracı, Plank teması, Cinnamon/GTK CSS ekleri, metacity-trafik.py (build-gorunum.sh)
 gorseller/                AxsOS logosu (saydam PNG) ve varsayılan duvar kâğıdı (4 çözünürlük)
 site/                     Tanıtım sitesi (Vercel: axs-project.vercel.app; kök dizin site/)
 axsde/desktop.c, fileops.c  Masaüstü simgeleri (~/Masaüstü) ve ortak dosya işlemleri (yeni, ad, çöp, pano)
@@ -285,10 +287,10 @@ build/                    (git'e girmez)
 
 ## GitHub Actions (`.github/workflows/build.yml`)
 
-Her push'ta: `./build.sh deps` → `./build.sh` → `./build.sh deb` + `scripts/ci-deb-test.sh` → `scripts/ci-test.sh` (ISO QEMU'da açılıp test
+Her push'ta: `./build.sh deps` → `./build.sh` → `./build.sh deb` + `scripts/ci-deb-test.sh` + `./build.sh gorunum` + `scripts/ci-gorunum-test.sh` → `scripts/ci-test.sh` (ISO QEMU'da açılıp test
 edilir; başarısızsa yayın yapılmaz) → `scripts/ci-kalici-test.sh` → `sudo ./build.sh tarayici` → `scripts/ci-tarayici-test.sh`
 (ISO'da Firefox ve Chrome internetten kurulup sayfa açar) → artifact (ISO, SHA256SUMS,
-ekran görüntüleri, seri günlükler, `axs-linux.deb`) → **`paketler`** sürümüne uzak depo (INDEX, .axp, simgeler)
+ekran görüntüleri, seri günlükler, `axs-linux.deb`, `axsos-gorunum.deb`) → **`paketler`** sürümüne uzak depo (INDEX, .axp, simgeler)
 yüklenir → **Releases'te `son-surum`** ön sürümü güncellenir. `v*` etiketi gönderilince
 (`git tag v0.2 && git push origin v0.2`) kalıcı sürüm oluşur. `build/downloads` ve
 `build/deps` (statik zlib/OpenSSL/SQLite) `config/versions.sh` özetine göre önbelleklenir.

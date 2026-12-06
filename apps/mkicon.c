@@ -1,6 +1,8 @@
 /* mkicon - derleme sırasında (host'ta) uygulama simgelerini ve örnek resimleri üretir.
  *   mkicon icon <kimlik> <çıktı.png> [boyut]
  *   mkicon samples <dizin>
+ *   mkicon icon ic-<ad> <çıktı.png> [boyut]     AxsDE'nin yerleşik simgeleri (ic-terminal, ic-files...)
+ *   mkicon duvar <sıra> <çıktı.png|jpg> <g> <y>  AxsDE duvar kâğıtları (0 Axs Gecesi ... 4 Sade Grafit)
  * AxsDE'nin çizim işlevlerini kullanır. Saydamlık için simge siyah ve beyaz zemine iki kez
  * çizilir; iki sonuç arasındaki farktan alfa hesaplanır.
  */
@@ -73,8 +75,25 @@ static void globe(Surf *s, float cx, float cy, float r, float w, uint32_t c)
     }
 }
 
+/* AxsDE'nin yerleşik simgeleri: "ic-terminal" -> IC_TERMINAL ... */
+static const char *IC_ADLARI[IC_COUNT] = {
+    "terminal", "files", "studio", "packages", "monitor", "settings", "about",
+    "folder", "file", "axsfile", "exec", "package", "power", "search",
+    "network", "play", "save", "up", "home", "refresh", "new", "trash",
+    "keyboard", "clock", "memory", "cpu",
+};
+
 static int draw_app_icon(Surf *s, const char *id, int sz)
 {
+    if (!strncmp(id, "ic-", 3)) {
+        for (int i = 0; i < IC_COUNT; i++)
+            if (!strcmp(id + 3, IC_ADLARI[i])) {
+                surf_noclip(s);
+                draw_icon(s, (IconId)i, 0, 0, sz);
+                return 0;
+            }
+        return -1;
+    }
     float f = (float)sz;
     uint32_t W = HEX(0xFFFFFF);
 #define P(v) ((int)((v) * f))
@@ -355,6 +374,21 @@ int main(int argc, char **argv)
         return write_icon(argv[2], argv[3], argc > 4 ? atoi(argv[4]) : 128);
     if (argc == 3 && !strcmp(argv[1], "samples"))
         return samples(argv[2]);
-    fprintf(stderr, "kullanım: mkicon icon <kimlik> <çıktı.png> [boyut] | mkicon samples <dizin>\n");
+    if (argc == 6 && !strcmp(argv[1], "duvar")) {
+        int w = atoi(argv[4]), h = atoi(argv[5]);
+        Surf s = surf_new(w, h);
+        wallpaper_render(&s, atoi(argv[2]));
+        unsigned char *o = malloc((size_t)w * h * 3);
+        for (int i = 0; i < w * h; i++) {
+            uint32_t p = s.px[i];
+            o[i * 3] = (unsigned char)(p >> 16), o[i * 3 + 1] = (unsigned char)(p >> 8), o[i * 3 + 2] = (unsigned char)p;
+        }
+        size_t n = strlen(argv[3]);
+        int ok = n > 4 && !strcmp(argv[3] + n - 4, ".jpg") ? stbi_write_jpg(argv[3], w, h, 3, o, 93)
+                                                            : stbi_write_png(argv[3], w, h, 3, o, w * 3);
+        free(o);
+        return ok ? 0 : 1;
+    }
+    fprintf(stderr, "kullanım: mkicon icon <kimlik> <çıktı.png> [boyut] | mkicon samples <dizin> | mkicon duvar <sıra> <çıktı> <g> <y>\n");
     return 2;
 }

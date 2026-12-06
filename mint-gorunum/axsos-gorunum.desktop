@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=AxsOS Görünümü
+Name[en]=AxsOS Look
+Comment=Linux Mint'i AxsOS gibi göster ya da eski görünüme dön
+Comment[en]=Make Linux Mint look like AxsOS, or switch back
+Exec=axsos-gorunum --arayuz
+Icon=axsos
+Terminal=false
+Categories=Settings;DesktopSettings;
+Keywords=axsos;tema;görünüm;theme;appearance;

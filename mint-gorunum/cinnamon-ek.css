@@ -1,0 +1,9 @@
+
+/* ---- AxsOS ekleri: üst çubuk ve menüler AxsDE gibi ---- */
+#panel, .panel-top, .panel-bottom, .panel-left, .panel-right {
+  background-color: rgba(11, 11, 20, 0.88);
+}
+.panel-top { border-bottom: 1px solid rgba(255, 255, 255, 0.06); box-shadow: none; }
+.menu, .popup-menu-boxpointer, .applet-box:hover { border-radius: 12px; }
+.menu { background-color: rgba(22, 22, 36, 0.96); border: 1px solid rgba(255, 255, 255, 0.08); }
+.calendar-today { background-color: #8b5cf6; color: #ffffff; border-radius: 8px; }

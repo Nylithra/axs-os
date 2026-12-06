@@ -1,0 +1,364 @@
+#!/usr/bin/env bash
+# axsos-gorunum - Linux Mint'i AxsOS gibi gösterir (Cinnamon; MATE ve Xfce'de tema/simge/duvar kâğıdı).
+#   axsos-gorunum               uygula (önceki ayarlar ilk seferde yedeklenir)
+#   axsos-gorunum geri-al       her şeyi önceki haline döndür
+#   axsos-gorunum durum         uygulanmış mı, yedek nerede
+#   axsos-gorunum duvar <ad>    duvar kâğıdı: axs-gecesi derin-okyanus gun-batimi kuzey-isiklari sade-grafit
+#   sudo axsos-gorunum giris-ekrani [geri-al]   giriş ekranını (slick-greeter) da AxsOS yap
+#   axsos-gorunum --arayuz      küçük pencere (menüdeki "AxsOS Görünümü")
+set -u
+
+YEDEK="${XDG_CONFIG_HOME:-$HOME/.config}/axsos-gorunum"
+ISARET="$YEDEK/uygulandi"
+DUVAR_DIZIN=/usr/share/backgrounds/axsos
+SIMGE=/usr/share/icons/AxsOS/256x256/apps/axsos.png
+
+bilgi() { printf '\033[1;35m[AxsOS]\033[0m %s\n' "$*"; }
+uyari() { printf '\033[1;33m[AxsOS]\033[0m %s\n' "$*" >&2; }
+hata() { printf '\033[1;31m[AxsOS] HATA:\033[0m %s\n' "$*" >&2; exit 1; }
+
+masaustu() {
+    case "${XDG_CURRENT_DESKTOP:-}${DESKTOP_SESSION:-}" in
+        *[Cc]innamon*) echo cinnamon ;;
+        *MATE*|*mate*) echo mate ;;
+        *XFCE*|*xfce*) echo xfce ;;
+        *) if pgrep -x cinnamon >/dev/null 2>&1; then echo cinnamon; else echo bilinmiyor; fi ;;
+    esac
+}
+
+# --- gsettings: yalnızca var olan anahtarlar, eski değer bir kez yedeklenir ---------------
+var_mi() { gsettings range "$1" "$2" >/dev/null 2>&1; }
+ayarla() {   # ayarla <şema> <anahtar> <değer (GVariant)>
+    var_mi "$1" "$2" || return 0
+    if ! grep -qF "$1|$2|" "$YEDEK/gsettings.txt" 2>/dev/null; then
+        printf '%s|%s|%s\n' "$1" "$2" "$(gsettings get "$1" "$2")" >> "$YEDEK/gsettings.txt"
+    fi
+    gsettings set "$1" "$2" "$3" 2>/dev/null || uyari "ayarlanamadı: $1 $2"
+}
+
+yedek_hazirla() {
+    mkdir -p "$YEDEK"
+    [ -f "$YEDEK/.tamam" ] && return
+    bilgi "Mevcut ayarlar yedekleniyor: $YEDEK"
+    : > "$YEDEK/gsettings.txt"
+    if command -v dconf >/dev/null; then
+        dconf dump /org/gnome/terminal/legacy/profiles:/ > "$YEDEK/terminal.dconf" 2>/dev/null || true
+        dconf dump /net/launchpad/plank/ > "$YEDEK/plank.dconf" 2>/dev/null || true
+    fi
+    [ -d "$HOME/.config/cinnamon/spices" ] && tar -C "$HOME/.config/cinnamon" -czf "$YEDEK/spices.tgz" spices 2>/dev/null
+    [ -d "$HOME/.config/plank" ] && tar -C "$HOME/.config" -czf "$YEDEK/plank.tgz" plank 2>/dev/null
+    [ -f "$HOME/.config/autostart/plank.desktop" ] && cp "$HOME/.config/autostart/plank.desktop" "$YEDEK/plank-autostart.desktop"
+    touch "$YEDEK/.tamam"
+}
+
+duvar_yolu() { echo "$DUVAR_DIZIN/${1:-axs-gecesi}.jpg"; }
+
+# --- Cinnamon paneli: üstte tek panel (AxsOS üst çubuğu), pencere listesi dock'ta ---------
+cinnamon_panel() {
+    local yeni
+    yeni=$(python3 - "$(gsettings get org.cinnamon enabled-applets)" <<'PY'
+import ast, sys
+try:
+    eski = ast.literal_eval(sys.argv[1].replace("@as ", ""))
+except Exception:
+    eski = []
+kimlik = {}
+for a in eski:
+    p = a.split(":")
+    if len(p) >= 5:
+        kimlik.setdefault(p[3], p[4])
+sonraki = max([int(v) for v in kimlik.values() if v.isdigit()] + [0]) + 1
+def k(uuid):
+    global sonraki
+    if uuid not in kimlik:
+        kimlik[uuid] = str(sonraki); sonraki += 1
+    return kimlik[uuid]
+duzen = [("left", "menu@cinnamon.org"),
+         ("center", "calendar@cinnamon.org"),
+         ("right", "systray@cinnamon.org"), ("right", "xapp-status@cinnamon.org"),
+         ("right", "notifications@cinnamon.org"), ("right", "removable-drives@cinnamon.org"),
+         ("right", "keyboard@cinnamon.org"), ("right", "network@cinnamon.org"),
+         ("right", "sound@cinnamon.org"), ("right", "power@cinnamon.org"),
+         ("right", "user@cinnamon.org")]
+sira, cikti = {}, []
+for bolge, uuid in duzen:
+    n = sira.get(bolge, 0); sira[bolge] = n + 1
+    cikti.append("panel1:%s:%d:%s:%s" % (bolge, n, uuid, k(uuid)))
+print("[" + ", ".join("'%s'" % c for c in cikti) + "]")
+PY
+) || { uyari "panel düzeni hazırlanamadı"; return; }
+    ayarla org.cinnamon panels-enabled "['1:0:top']"
+    ayarla org.cinnamon panels-height "['1:34']"
+    ayarla org.cinnamon panels-autohide "['1:false']"
+    ayarla org.cinnamon enabled-applets "$yeni"
+    ayarla org.cinnamon panel-zone-icon-sizes '[{"panelId": 1, "left": 0, "center": 0, "right": 18}]'
+    ayarla org.cinnamon panel-zone-symbolic-icon-sizes '[{"panelId": 1, "left": 28, "center": 28, "right": 16}]'
+    ayarla org.cinnamon panel-zone-text-sizes '[{"panelId": 1, "left": 0, "center": 10.5, "right": 0}]'
+}
+
+# Menü simgesi = Axs logosu, saat ortada "Cum 6 Ara  18:30" (applet JSON ayarları; Cinnamon yükledikten sonra)
+cinnamon_spices() {
+    python3 - "$SIMGE" <<'PY'
+import glob, json, os, sys
+kok = os.path.expanduser("~/.config/cinnamon/spices")
+def duzelt(desen, degerler):
+    for yol in glob.glob(os.path.join(kok, desen)):
+        try:
+            with open(yol) as f:
+                d = json.load(f)
+        except Exception:
+            continue
+        for anahtar, deger in degerler.items():
+            if anahtar in d and isinstance(d[anahtar], dict):
+                d[anahtar]["value"] = deger
+        with open(yol, "w") as f:
+            json.dump(d, f, indent=4)
+duzelt("menu@cinnamon.org/*.json", {"menu-custom": True, "menu-icon": sys.argv[1], "menu-label": "",
+                                    "menu-icon-size": 24})
+duzelt("calendar@cinnamon.org/*.json", {"use-custom-format": True, "custom-format": "%a %e %b  %H:%M"})
+PY
+}
+
+# --- Plank dock: AxsOS dock'u gibi alt ortada ---------------------------------------------
+plank_kur() {
+    command -v plank >/dev/null || { uyari "Plank kurulu değil (dock için: sudo apt install plank)"; return; }
+    local d="$HOME/.config/plank/dock1/launchers" ogeler="" ad
+    mkdir -p "$d" "$HOME/.config/autostart"
+    rm -f "$d"/*.dockitem
+    for ad in nemo org.gnome.Terminal firefox mintinstall org.x.editor gnome-system-monitor cinnamon-settings; do
+        local dosya=/usr/share/applications/$ad.desktop
+        [ -f "$dosya" ] || continue
+        printf '[PlankDockItemPreferences]\nLauncher=file://%s\n' "$dosya" > "$d/$ad.dockitem"
+        ogeler="$ogeler'$ad.dockitem', "
+    done
+    local s=net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/
+    gsettings set "$s" dock-items "[${ogeler%, }]" 2>/dev/null
+    gsettings set "$s" theme AxsOS 2>/dev/null
+    gsettings set "$s" position bottom 2>/dev/null
+    gsettings set "$s" alignment center 2>/dev/null
+    gsettings set "$s" icon-size 46 2>/dev/null
+    gsettings set "$s" hide-mode window-dodge 2>/dev/null
+    gsettings set "$s" zoom-enabled true 2>/dev/null
+    gsettings set "$s" zoom-percent 125 2>/dev/null
+    gsettings set "$s" show-dock-item false 2>/dev/null
+    cat > "$HOME/.config/autostart/plank.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Plank (AxsOS dock)
+Exec=plank
+X-GNOME-Autostart-enabled=true
+X-AxsOS=1
+EOF
+    pgrep -x plank >/dev/null || (setsid plank >/dev/null 2>&1 &)
+}
+
+# --- GNOME Terminal: AxsDE terminal renkleri + JetBrains Mono ------------------------------
+terminal_renkleri() {
+    var_mi org.gnome.Terminal.ProfilesList default || return 0
+    local id p
+    id=$(gsettings get org.gnome.Terminal.ProfilesList default | tr -d "'")
+    [ -n "$id" ] || return 0
+    p="org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/profiles:/:$id/"
+    gsettings set "$p" use-theme-colors false
+    gsettings set "$p" background-color '#13131D'
+    gsettings set "$p" foreground-color '#CDD6F4'
+    gsettings set "$p" bold-color-same-as-fg true
+    gsettings set "$p" palette "['#45475A', '#F38BA8', '#A6E3A1', '#F9E2AF', '#89B4FA', '#CBA6F7', '#94E2D5', '#BAC2DE', '#6C7086', '#F7A8BF', '#B9F0B4', '#FBECC4', '#A6C8FF', '#DCC3FF', '#B0F0E6', '#E6E9F5']"
+    gsettings set "$p" use-system-font false
+    gsettings set "$p" font 'JetBrains Mono 11'
+    gsettings set "$p" use-transparent-background false
+    gsettings set "$p" cursor-shape 'ibeam'
+} 2>/dev/null
+
+uygula() {
+    command -v gsettings >/dev/null || hata "gsettings yok"
+    [ -d /usr/share/themes/AxsOS ] || hata "AxsOS teması kurulu değil (sudo apt install ./axsos-gorunum.deb)"
+    local de duvar
+    de=$(masaustu)
+    yedek_hazirla
+    duvar=$(duvar_yolu "${1:-axs-gecesi}")
+    bilgi "Masaüstü: $de"
+
+    # ortak (GTK uygulamaları, Flatpak/libadwaita koyu tercihi)
+    ayarla org.gnome.desktop.interface gtk-theme "'AxsOS'"
+    ayarla org.gnome.desktop.interface icon-theme "'AxsOS'"
+    ayarla org.gnome.desktop.interface font-name "'Inter 10'"
+    ayarla org.gnome.desktop.interface document-font-name "'Inter 10'"
+    ayarla org.gnome.desktop.interface monospace-font-name "'JetBrains Mono 10'"
+    ayarla org.gnome.desktop.interface color-scheme "'prefer-dark'"
+    ayarla org.x.apps.portal color-scheme "'prefer-dark'"
+    ayarla org.gnome.desktop.wm.preferences button-layout "'close,minimize,maximize:'"
+
+    case "$de" in
+    cinnamon)
+        ayarla org.cinnamon.desktop.interface gtk-theme "'AxsOS'"
+        ayarla org.cinnamon.desktop.interface icon-theme "'AxsOS'"
+        ayarla org.cinnamon.desktop.interface font-name "'Inter 10'"
+        ayarla org.cinnamon.theme name "'AxsOS'"
+        ayarla org.cinnamon.desktop.wm.preferences theme "'AxsOS'"
+        ayarla org.cinnamon.desktop.wm.preferences button-layout "'close,minimize,maximize:'"
+        ayarla org.cinnamon.desktop.wm.preferences titlebar-font "'Inter Semi-Bold 10'"
+        ayarla org.cinnamon.desktop.background picture-uri "'file://$duvar'"
+        ayarla org.cinnamon.desktop.background picture-options "'zoom'"
+        ayarla org.nemo.desktop font "'Inter 10'"
+        ayarla org.cinnamon.desktop.sound event-sounds false
+        cinnamon_panel
+        sleep 2
+        cinnamon_spices
+        ;;
+    mate)
+        ayarla org.mate.interface gtk-theme "'AxsOS'"
+        ayarla org.mate.interface icon-theme "'AxsOS'"
+        ayarla org.mate.interface font-name "'Inter 10'"
+        ayarla org.mate.interface monospace-font-name "'JetBrains Mono 10'"
+        ayarla org.mate.Marco.general theme "'AxsOS'"
+        ayarla org.mate.Marco.general button-layout "'close,minimize,maximize:'"
+        ayarla org.mate.background picture-filename "'$duvar'"
+        uyari "MATE: tema, simgeler ve duvar kâğıdı uygulandı; panel düzeni yalnızca Cinnamon'da."
+        ;;
+    xfce)
+        if command -v xfconf-query >/dev/null; then
+            [ -f "$YEDEK/xfconf.txt" ] || {
+                for k in /Net/ThemeName /Net/IconThemeName /Gtk/FontName /Gtk/MonospaceFontName; do
+                    printf 'xsettings|%s|%s\n' "$k" "$(xfconf-query -c xsettings -p "$k" 2>/dev/null)"
+                done
+                printf 'xfwm4|/general/theme|%s\n' "$(xfconf-query -c xfwm4 -p /general/theme 2>/dev/null)"
+                printf 'xfwm4|/general/button_layout|%s\n' "$(xfconf-query -c xfwm4 -p /general/button_layout 2>/dev/null)"
+                xfconf-query -c xfce4-desktop -l 2>/dev/null | grep last-image | while read -r k; do
+                    printf 'xfce4-desktop|%s|%s\n' "$k" "$(xfconf-query -c xfce4-desktop -p "$k")"
+                done
+            } > "$YEDEK/xfconf.txt.yeni" && mv -n "$YEDEK/xfconf.txt.yeni" "$YEDEK/xfconf.txt"
+            xfconf-query -c xsettings -p /Net/ThemeName -s AxsOS
+            xfconf-query -c xsettings -p /Net/IconThemeName -s AxsOS
+            xfconf-query -c xsettings -p /Gtk/FontName -s "Inter 10"
+            xfconf-query -c xsettings -p /Gtk/MonospaceFontName -s "JetBrains Mono 10"
+            xfconf-query -c xfwm4 -p /general/theme -s AxsOS
+            xfconf-query -c xfwm4 -p /general/button_layout -s "CHM|O"
+            xfconf-query -c xfce4-desktop -l | grep last-image | while read -r k; do
+                xfconf-query -c xfce4-desktop -p "$k" -s "$duvar"
+            done
+        fi
+        uyari "Xfce: tema, simgeler ve duvar kâğıdı uygulandı; panel düzeni yalnızca Cinnamon'da."
+        ;;
+    *)
+        uyari "Masaüstü tanınmadı; yalnızca GTK teması, simgeler ve yazı tipleri ayarlandı."
+        ;;
+    esac
+    terminal_renkleri
+    [ "$de" = cinnamon ] && plank_kur
+    date '+%F %T' > "$ISARET"
+    command -v notify-send >/dev/null && notify-send -i "$SIMGE" "AxsOS görünümü uygulandı" \
+        "Geri almak için: axsos-gorunum geri-al" 2>/dev/null
+    bilgi "Tamam. Geri almak için: axsos-gorunum geri-al"
+}
+
+geri_al() {
+    [ -f "$YEDEK/.tamam" ] || hata "yedek yok ($YEDEK); AxsOS görünümü hiç uygulanmamış"
+    bilgi "Önceki ayarlar geri yükleniyor..."
+    local sema anahtar deger
+    while IFS='|' read -r sema anahtar deger; do
+        [ -n "$sema" ] || continue
+        gsettings set "$sema" "$anahtar" "$deger" 2>/dev/null || uyari "geri alınamadı: $sema $anahtar"
+    done < "$YEDEK/gsettings.txt"
+    if [ -f "$YEDEK/xfconf.txt" ] && command -v xfconf-query >/dev/null; then
+        while IFS='|' read -r sema anahtar deger; do
+            [ -n "$deger" ] && xfconf-query -c "$sema" -p "$anahtar" -s "$deger" 2>/dev/null
+        done < "$YEDEK/xfconf.txt"
+    fi
+    if command -v dconf >/dev/null; then
+        if [ -f "$YEDEK/terminal.dconf" ]; then
+            dconf reset -f /org/gnome/terminal/legacy/profiles:/ && dconf load /org/gnome/terminal/legacy/profiles:/ < "$YEDEK/terminal.dconf"
+        fi
+        if [ -f "$YEDEK/plank.dconf" ]; then
+            dconf reset -f /net/launchpad/plank/ && dconf load /net/launchpad/plank/ < "$YEDEK/plank.dconf"
+        fi
+    fi
+    if grep -q X-AxsOS "$HOME/.config/autostart/plank.desktop" 2>/dev/null; then
+        rm -f "$HOME/.config/autostart/plank.desktop"
+        [ -f "$YEDEK/plank-autostart.desktop" ] && cp "$YEDEK/plank-autostart.desktop" "$HOME/.config/autostart/plank.desktop"
+        [ -f "$YEDEK/plank-autostart.desktop" ] || pkill -x plank 2>/dev/null
+    fi
+    if [ -f "$YEDEK/plank.tgz" ]; then
+        rm -rf "$HOME/.config/plank" && tar -C "$HOME/.config" -xzf "$YEDEK/plank.tgz"
+    else
+        rm -rf "$HOME/.config/plank/dock1/launchers"
+    fi
+    sleep 1
+    [ -f "$YEDEK/spices.tgz" ] && tar -C "$HOME/.config/cinnamon" -xzf "$YEDEK/spices.tgz"
+    rm -f "$ISARET"
+    mv "$YEDEK" "$YEDEK.eski-$(date +%Y%m%d-%H%M%S)"
+    bilgi "Geri alındı. Panel tam yerine oturmazsa: Alt+F2, r, Enter (Cinnamon'u yeniden başlatır)."
+}
+
+giris_ekrani() {
+    local f=/etc/lightdm/slick-greeter.conf
+    [ "$(id -u)" = 0 ] || hata "giriş ekranı için: sudo axsos-gorunum giris-ekrani"
+    if [ "${1:-}" = geri-al ]; then
+        if [ -f "$f.axsos-yedek" ]; then mv "$f.axsos-yedek" "$f"; elif [ -f "$f.axsos-yok" ]; then rm -f "$f" "$f.axsos-yok"; fi
+        bilgi "Giriş ekranı eski haline döndü."
+        return
+    fi
+    [ -f "$f.axsos-yedek" ] || [ -f "$f.axsos-yok" ] || { if [ -f "$f" ]; then cp "$f" "$f.axsos-yedek"; else touch "$f.axsos-yok"; fi; }
+    mkdir -p /etc/lightdm
+    cat > "$f" <<EOF
+[Greeter]
+background=$(duvar_yolu axs-gecesi)
+draw-user-backgrounds=false
+draw-grid=false
+theme-name=AxsOS
+icon-theme-name=AxsOS
+font-name=Inter 11
+logo=
+background-color=#0B0B14
+EOF
+    bilgi "Giriş ekranı AxsOS oldu (sonraki girişte görünür). Geri almak için: sudo axsos-gorunum giris-ekrani geri-al"
+}
+
+durum() {
+    if [ -f "$ISARET" ]; then bilgi "AxsOS görünümü uygulandı ($(cat "$ISARET")). Yedek: $YEDEK"
+    else bilgi "AxsOS görünümü uygulanmamış."; fi
+    echo "  masaüstü : $(masaustu)"
+    echo "  tema     : $(gsettings get org.cinnamon.desktop.interface gtk-theme 2>/dev/null || gsettings get org.gnome.desktop.interface gtk-theme)"
+    echo "  simgeler : $(gsettings get org.cinnamon.desktop.interface icon-theme 2>/dev/null || gsettings get org.gnome.desktop.interface icon-theme)"
+}
+
+arayuz() {
+    command -v zenity >/dev/null || { uygula; return; }
+    local secim
+    secim=$(zenity --list --radiolist --title="AxsOS Görünümü" --window-icon="$SIMGE" \
+        --text="Linux Mint'i AxsOS gibi göster. Önceki ayarların yedeklenir, istediğin zaman geri alabilirsin." \
+        --column="" --column="İşlem" --width=440 --height=300 \
+        TRUE "AxsOS görünümünü uygula" FALSE "Önceki görünüme geri dön" FALSE "Duvar kâğıdını değiştir" 2>/dev/null) || return 0
+    case "$secim" in
+        *uygula*) uygula > "$YEDEK.log" 2>&1 && zenity --info --title="AxsOS" --text="AxsOS görünümü uygulandı." 2>/dev/null ;;
+        *geri*) geri_al > "$YEDEK.log" 2>&1 && zenity --info --title="AxsOS" --text="Önceki görünüme dönüldü." 2>/dev/null ;;
+        *Duvar*)
+            local d
+            d=$(zenity --list --title="Duvar kâğıdı" --column="Duvar kâğıdı" --width=320 --height=300 \
+                axs-gecesi derin-okyanus gun-batimi kuzey-isiklari sade-grafit 2>/dev/null) && duvar "$d" ;;
+    esac
+}
+
+duvar() {
+    local f
+    f=$(duvar_yolu "${1:-axs-gecesi}")
+    [ -f "$f" ] || hata "böyle bir duvar kâğıdı yok: ${1:-} (seçenekler: $(cd "$DUVAR_DIZIN" && ls | sed 's/\.jpg//' | tr '\n' ' '))"
+    case "$(masaustu)" in
+        mate) gsettings set org.mate.background picture-filename "'$f'" ;;
+        xfce) xfconf-query -c xfce4-desktop -l | grep last-image | while read -r k; do xfconf-query -c xfce4-desktop -p "$k" -s "$f"; done ;;
+        *) gsettings set org.cinnamon.desktop.background picture-uri "'file://$f'" 2>/dev/null
+           gsettings set org.gnome.desktop.background picture-uri "'file://$f'" 2>/dev/null ;;
+    esac
+    bilgi "Duvar kâğıdı: $1"
+}
+
+case "${1:-uygula}" in
+    uygula|apply) shift 2>/dev/null; uygula "${1:-axs-gecesi}" ;;
+    geri-al|geri|undo|restore) geri_al ;;
+    durum|status) durum ;;
+    duvar|wallpaper) duvar "${2:-axs-gecesi}" ;;
+    giris-ekrani|login) giris_ekrani "${2:-}" ;;
+    --arayuz) arayuz ;;
+    -h|--help|yardim) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) hata "bilinmeyen komut: $1 (yardım: axsos-gorunum yardim)" ;;
+esac
