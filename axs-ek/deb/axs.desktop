@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Axs Çalıştırıcı
+Name[en]=Axs Runner
+Comment=Axs programlarını çalıştırır
+Comment[en]=Runs Axs programs
+Exec=axs-ac %f
+Icon=axs
+Terminal=false
+NoDisplay=true
+MimeType=text/x-axs;
+Categories=Development;

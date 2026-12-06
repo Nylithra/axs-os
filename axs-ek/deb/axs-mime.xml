@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="text/x-axs">
+    <sub-class-of type="text/plain"/>
+    <comment>Axs program</comment>
+    <comment xml:lang="tr">Axs programı</comment>
+    <icon name="axs"/>
+    <glob pattern="*.axs"/>
+    <glob pattern="*.nyl"/>
+  </mime-type>
+</mime-info>

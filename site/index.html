@@ -180,6 +180,7 @@ footer a:hover{color:var(--text)}
       <a href="#ekranlar">Ekranlar</a>
       <a href="#axs">Axs dili</a>
       <a href="#kurulum">Kurulum</a>
+      <a href="#mint">Linux Mint</a>
       <a href="https://github.com/Nylithra/axs-os" target="_blank" rel="noopener">GitHub</a>
     </div>
     <a class="btn btn-p" href="https://github.com/Nylithra/axs-os/releases/download/son-surum/axsos.iso">İndir</a>
@@ -311,6 +312,36 @@ ad = <span class="s">"AxsOS"</span>
       </ul>
     </div>
     <div class="reveal"><div class="frame"><img src="img/htop.webp" alt="AxsOS terminalinde htop" loading="lazy" width="1280" height="800"></div></div>
+  </div>
+</section>
+
+<section id="mint">
+  <div class="wrap split r">
+    <div class="txt reveal">
+      <div class="kicker" lang="en">Linux Mint · Ubuntu · Debian</div>
+      <h2>Axs'i kendi Linux'unda kullan</h2>
+      <p>AxsOS'a geçmeden de Axs yazabilirsin. Tek paket; Axs dili, <code>use arayuz</code> kütüphanesi, örnekler ve belgeler kurulur. Pencereler GTK ile, sisteminin kendi temasında açılır.</p>
+      <ul class="check">
+        <li>Çift tıkla kur ya da <code>sudo apt install ./axs-linux.deb</code></li>
+        <li><code>.axs</code> dosyaları çift tıkla çalışır, Xed'de renkli görünür</li>
+        <li>Menüde "Axs" etkileşimli kabuğu; Python 3.8+ yeter</li>
+      </ul>
+      <div class="cta" style="justify-content:flex-start;margin-top:26px">
+        <a class="btn btn-p" href="https://github.com/Nylithra/axs-os/releases/download/son-surum/axs-linux.deb">axs-linux.deb indir</a>
+      </div>
+    </div>
+    <div class="reveal">
+      <div class="code">
+        <div class="bar"><i></i><i></i><i></i>Terminal</div>
+<pre><span class="cm"># kur</span>
+sudo apt install ./axs-linux.deb
+
+<span class="cm"># dene</span>
+axs -e <span class="s">'print: merhaba'</span>
+axs /usr/lib/axs/examples/arayuz/sayac.axs</pre>
+        <div class="out"><span>$ axs --surum</span><br>Axs 1.0.0</div>
+      </div>
+    </div>
   </div>
 </section>
 

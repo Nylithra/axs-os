@@ -48,3 +48,14 @@ rem (Windows ozellikleri > "Windows Hypervisor Platform"); yoksa tcg (yazilim) k
 "%QEMU%" -m 4G -smp 2 -accel whpx -accel tcg -cdrom "AxsOS\axsos.iso" -drive file=AxsOS\veri.qcow2,if=virtio -boot d -name AxsOS -netdev user,id=n0 -device e1000,netdev=n0 -device virtio-tablet-pci -device virtio-keyboard-pci %PANO%
 
 ```
+
+## Axs dili — Linux Mint / Ubuntu / Debian
+
+Axs dilini ve `use arayuz` kolay arayüz kütüphanesini AxsOS'a kurmadan kendi Linux'unda kullanmak için:
+
+1. [axs-linux.deb](https://github.com/Nylithra/axs-os/releases/download/son-surum/axs-linux.deb) dosyasını indir.
+2. Çift tıkla ("Paketi Kur") ya da terminalde: `sudo apt install ./axs-linux.deb`
+3. Dene: `axs -e 'print: merhaba'` · pencereli örnek: `axs /usr/lib/axs/examples/arayuz/sayac.axs`
+
+Pencereler GTK 3 ile sistemin kendi temasında çizilir; `.axs` dosyaları çift tıkla çalışır ve Xed'de
+renklendirilir. Belgeler: `/usr/lib/axs/docs/arayuz.md`. Kaldırmak için: `sudo apt remove axs`.

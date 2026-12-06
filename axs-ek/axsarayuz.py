@@ -17,13 +17,15 @@ AxsDE masaustunde pencereli program yazmanin en kolay yolu.
     p.calistir()
 
 Pencereyi /usr/bin/arayuz cizer (C, AxsDE uygulama protokolu); bu kutuphane ona
-satir satir komut yollar ve gelen olaylarda verilen isleri calistirir.
+satir satir komut yollar ve gelen olaylarda verilen isleri calistirir. AxsOS disinda
+(Linux Mint, Ubuntu...) ayni protokolu konusan arayuz_gtk.py kullanilir (GTK 3).
 Belgeler: /usr/lib/axs/docs/arayuz.md
 """
 
 import os
 import select
 import subprocess
+import sys
 import time
 
 from axslang.errors import AxsRuntimeError, AxsTypeError
@@ -32,6 +34,24 @@ from axslang.values import Gomulu, Islev, cagrilabilir_mi, metin as _metin
 
 ARAYUZ = os.environ.get("AXS_ARAYUZ", "/usr/bin/arayuz")
 SOKET = os.environ.get("AXS_ARAYUZ_SOKET", "/run/axsde.sock")
+GTK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "arayuz_gtk.py")
+
+
+def _sunucu():
+    """Pencereyi cizecek program: AxsDE aciksa /usr/bin/arayuz, degilse GTK surumu."""
+    if os.environ.get("AXS_ARAYUZ"):
+        return [ARAYUZ]
+    if os.path.exists(ARAYUZ) and os.path.exists(SOKET):
+        return [ARAYUZ]
+    if os.path.exists(GTK):
+        if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+            raise AxsRuntimeError("arayuz: grafik ekran yok; pencereli programlari masaustundeki "
+                                  "bir terminalden calistirin")
+        return [sys.executable, GTK]
+    if not os.path.exists(ARAYUZ):
+        raise AxsRuntimeError("arayuz: %s bulunamadi" % ARAYUZ)
+    raise AxsRuntimeError("arayuz: masaustu (AxsDE) acik degil; pencereli programlar "
+                          "masaustundeki Terminal'den ya da Axs Studyo'dan calistirilir")
 
 STILLER = {"normal", "birincil", "tehlike", "sade", "primary", "danger", "ghost"}
 
@@ -72,13 +92,9 @@ def _liste(v):
 
 class Pencere:
     def __init__(self, y, baslik, genislik, yukseklik):
-        if not os.path.exists(ARAYUZ):
-            raise AxsRuntimeError("arayuz: %s bulunamadi" % ARAYUZ)
-        if not os.path.exists(SOKET):
-            raise AxsRuntimeError("arayuz: masaustu (AxsDE) acik degil; pencereli programlar "
-                                  "masaustundeki Terminal'den ya da Axs Studyo'dan calistirilir")
+        komut = _sunucu()
         self.y = y
-        self.proc = subprocess.Popen([ARAYUZ], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        self.proc = subprocess.Popen(komut, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      close_fds=True)
         self.oku_fd = self.proc.stdout.fileno()
         self.tampon = b""

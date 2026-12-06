@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Axs
+Comment=Axs dili etkileşimli kabuğu
+Comment[en]=Axs language interactive shell
+Exec=axs
+Icon=axs
+Terminal=true
+Categories=Development;
+Keywords=axs;programlama;dil;kabuk;repl;

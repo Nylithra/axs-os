@@ -102,3 +102,10 @@ cikti = arayuz.komut("uname -r", true)      # bitmesini bekle, çıktısını al
 (`ekle dugme d1 - Kaydet birincil`); pencerede bir şey olunca `tik d1` gibi olaylar geri
 gelir. Bu yüzden aynı pencereler bash'ten ya da başka dillerden de kurulabilir
 (komutların listesi: `/usr/bin/arayuz` kaynağının başında, `apps/arayuz/main.c`).
+
+## Linux Mint / Ubuntu / Debian'da
+
+Aynı programlar AxsOS dışında da çalışır: `axs-linux.deb` paketini kur
+(`sudo apt install ./axs-linux.deb`). Orada pencereyi `/usr/lib/axs/arayuz_gtk.py` çizer
+(GTK 3, sistem teması); komutlar ve olaylar aynıdır. `use arayuz` AxsDE açıksa onu, değilse
+GTK sürümünü kendiliğinden seçer (`AXS_ARAYUZ=/yol` ile zorlanabilir).

@@ -29,6 +29,7 @@ Tek komutla derlenir; QEMU'da ve BIOS/UEFI ile açılan bir ISO olarak çalış�
 | `./build.sh <aşama>` | Tek aşama: `kernel busybox init axsh python axs shell araclar axsde apps axpkg initramfs iso` |
 | `sudo ./build.sh tarayici` | Uzak depo paketleri: `tarayici-ortami` (Ubuntu kütüphaneleri + Xvfb + xkopru), `firefox`, `google-chrome`, `wta` → `build/uzak-depo/` (debootstrap + root ister; `./build.sh`'e dahil değil, CI yapar). |
 | `./build.sh deps` | Eksik derleme paketlerini kurar (sudo apt-get). |
+| `./build.sh deb` | Axs dili + `use arayuz` için Linux Mint/Ubuntu/Debian paketi → `build/out/axs_<sürüm>_all.deb` (`./build.sh`'e dahil değil, CI yapar). `scripts/ci-deb-test.sh` kurup `axs` ve GTK penceresini Xvfb'de dener, `axs-linux.deb` kopyasını çıkarır. |
 | `AXSOS_BUILD=/yol ./build.sh` | Derleme klasörünü değiştirir (`run.sh` de aynı değişkeni okur). |
 | `./build.sh clean` | `build/` çıktılarını siler, `build/downloads/` korunur. |
 | `./run.sh` | Metin kipi: kernel + initramfs, `-nographic`. Çıkış: `poweroff` ya da `Ctrl-a x`. |
@@ -76,7 +77,11 @@ apps/<ad>/                Market uygulamaları: main.c + app.conf (paket bilgisi
 apps/mkicon.c             Derlemede simge (128px PNG) ve örnek resim üretici (host'ta çalışır)
 apps/xkopru/              X uygulamalarını (Firefox/Chrome/Wine) AxsDE penceresinde gösteren köprü
 apps/arayuz/              Kolay arayüz sunucusu: stdin komutlarıyla pencere kurar (/usr/bin/arayuz, sistemin parçası)
-axs-ek/                   Axs ekleri: axsarayuz.py ("use arayuz"), arayuz.md belgesi, ornekler/ (build-axs kurar)
+axs-ek/                   Axs ekleri: axsarayuz.py ("use arayuz"), arayuz.md belgesi, ornekler/ (build-axs kurar);
+                          arayuz_gtk.py (AxsOS dışı için GTK 3 arayuz sunucusu) ve deb/ (masaüstü, MIME, axs-ac,
+                          GtkSourceView axs.lang) → build-deb.sh
+gorseller/                AxsOS logosu (saydam PNG) ve varsayılan duvar kâğıdı (4 çözünürlük)
+site/                     Tanıtım sitesi (Vercel: axs-project.vercel.app; kök dizin site/)
 axsde/desktop.c, fileops.c  Masaüstü simgeleri (~/Masaüstü) ve ortak dosya işlemleri (yeni, ad, çöp, pano)
 tarayici/                 Uzak depo paketleri: tarayici-baslat (chroot + Xvfb + xkopru), firefox/, google-chrome/,
                           wta/ (Windows programları: Wine)
@@ -280,10 +285,10 @@ build/                    (git'e girmez)
 
 ## GitHub Actions (`.github/workflows/build.yml`)
 
-Her push'ta: `./build.sh deps` → `./build.sh` → `scripts/ci-test.sh` (ISO QEMU'da açılıp test
+Her push'ta: `./build.sh deps` → `./build.sh` → `./build.sh deb` + `scripts/ci-deb-test.sh` → `scripts/ci-test.sh` (ISO QEMU'da açılıp test
 edilir; başarısızsa yayın yapılmaz) → `scripts/ci-kalici-test.sh` → `sudo ./build.sh tarayici` → `scripts/ci-tarayici-test.sh`
 (ISO'da Firefox ve Chrome internetten kurulup sayfa açar) → artifact (ISO, SHA256SUMS,
-ekran görüntüleri, seri günlükler) → **`paketler`** sürümüne uzak depo (INDEX, .axp, simgeler)
+ekran görüntüleri, seri günlükler, `axs-linux.deb`) → **`paketler`** sürümüne uzak depo (INDEX, .axp, simgeler)
 yüklenir → **Releases'te `son-surum`** ön sürümü güncellenir. `v*` etiketi gönderilince
 (`git tag v0.2 && git push origin v0.2`) kalıcı sürüm oluşur. `build/downloads` ve
 `build/deps` (statik zlib/OpenSSL/SQLite) `config/versions.sh` özetine göre önbelleklenir.

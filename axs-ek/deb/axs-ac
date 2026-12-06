@@ -1,0 +1,18 @@
+#!/bin/sh
+# axs-ac: dosya yöneticisinde çift tıklanan .axs dosyasını çalıştırır.
+# Pencereli programlar ("use arayuz") doğrudan, diğerleri bir terminal penceresinde açılır.
+[ -n "$1" ] || { echo "Kullanım: axs-ac <dosya.axs>" >&2; exit 1; }
+dosya=$(readlink -f -- "$1")
+cd "$(dirname "$dosya")" || exit 1
+if grep -Eq '^[[:space:]]*(use|kullan)[[:space:]]+(arayuz|pencere|gui)' "$dosya"; then
+    exec axs "$dosya"
+fi
+calistir="axs \"\$0\"; kod=\$?; echo; printf 'Program bitti (kod %s). Kapatmak için Enter… ' \$kod; read _"
+for t in x-terminal-emulator gnome-terminal mate-terminal xfce4-terminal konsole xterm; do
+    command -v "$t" >/dev/null 2>&1 || continue
+    case "$t" in
+        gnome-terminal) exec "$t" -- sh -c "$calistir" "$dosya" ;;
+        *) exec "$t" -e sh -c "$calistir" "$dosya" ;;
+    esac
+done
+exec axs "$dosya"

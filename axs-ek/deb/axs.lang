@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Axs dili sözdizimi renklendirmesi (Xed, Gedit, Pluma, GNOME Builder: GtkSourceView) -->
+<language id="axs" name="Axs" version="2.0" _section="Script">
+  <metadata>
+    <property name="mimetypes">text/x-axs</property>
+    <property name="globs">*.axs;*.nyl</property>
+    <property name="line-comment-start">#</property>
+  </metadata>
+  <styles>
+    <style id="comment" name="Yorum" map-to="def:comment"/>
+    <style id="string" name="Metin" map-to="def:string"/>
+    <style id="keyword" name="Anahtar kelime" map-to="def:keyword"/>
+    <style id="constant" name="Sabit" map-to="def:special-constant"/>
+    <style id="number" name="Sayı" map-to="def:decimal"/>
+    <style id="variable" name="Değişken" map-to="def:identifier"/>
+    <style id="function" name="İş" map-to="def:function"/>
+  </styles>
+  <definitions>
+    <context id="axs">
+      <include>
+        <context id="comment" style-ref="comment" end-at-line-end="true">
+          <start>#</start>
+        </context>
+        <context id="string" style-ref="string" end-at-line-end="true">
+          <start>"</start><end>"</end>
+          <include><context id="escape" style-ref="def:special-char"><match>\\.</match></context></include>
+        </context>
+        <context id="string-single" style-ref="string" end-at-line-end="true">
+          <start>'</start><end>'</end>
+        </context>
+        <context id="variable" style-ref="variable">
+          <match>%[^\s%]+%</match>
+        </context>
+        <context id="function-def">
+          <match>\b(func|is|iş|fonksiyon)\s+([^\W\d]\w*)</match>
+          <include>
+            <context sub-pattern="1" style-ref="keyword"/>
+            <context sub-pattern="2" style-ref="function"/>
+          </include>
+        </context>
+        <context id="keywords" style-ref="keyword">
+          <prefix>(?&lt;![\w.])</prefix>
+          <suffix>(?![\w])</suffix>
+          <keyword>if</keyword><keyword>eger</keyword><keyword>eğer</keyword>
+          <keyword>elif</keyword><keyword>yoksa</keyword><keyword>veyaeger</keyword>
+          <keyword>else</keyword><keyword>degilse</keyword><keyword>değilse</keyword>
+          <keyword>end</keyword><keyword>son</keyword><keyword>bitir</keyword>
+          <keyword>while</keyword><keyword>surece</keyword><keyword>sürece</keyword>
+          <keyword>repeat</keyword><keyword>tekrar</keyword>
+          <keyword>for</keyword><keyword>her</keyword>
+          <keyword>in</keyword><keyword>icinde</keyword><keyword>içinde</keyword>
+          <keyword>func</keyword><keyword>is</keyword><keyword>iş</keyword><keyword>fonksiyon</keyword>
+          <keyword>return</keyword><keyword>dondur</keyword><keyword>döndür</keyword>
+          <keyword>stop</keyword><keyword>dur</keyword><keyword>skip</keyword><keyword>atla</keyword>
+          <keyword>try</keyword><keyword>dene</keyword><keyword>catch</keyword><keyword>yakala</keyword>
+          <keyword>use</keyword><keyword>kullan</keyword>
+          <keyword>and</keyword><keyword>ve</keyword><keyword>or</keyword><keyword>veya</keyword>
+          <keyword>not</keyword><keyword>degil</keyword><keyword>değil</keyword>
+          <keyword>mod</keyword><keyword>kalan</keyword>
+        </context>
+        <context id="constants" style-ref="constant">
+          <prefix>(?&lt;![\w.])</prefix>
+          <suffix>(?![\w])</suffix>
+          <keyword>true</keyword><keyword>dogru</keyword><keyword>doğru</keyword><keyword>evet</keyword>
+          <keyword>false</keyword><keyword>yanlis</keyword><keyword>yanlış</keyword>
+          <keyword>hayir</keyword><keyword>hayır</keyword>
+          <keyword>null</keyword><keyword>bos</keyword><keyword>boş</keyword><keyword>yok</keyword>
+        </context>
+        <context id="number" style-ref="number">
+          <match>(?&lt;![\w.])\d[\d_]*(\.\d[\d_]*)?(?![\w])</match>
+        </context>
+      </include>
+    </context>
+  </definitions>
+</language>
