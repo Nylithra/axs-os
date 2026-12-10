@@ -76,3 +76,25 @@ sudo axsos-gorunum giris-ekrani   # giriş ekranı da (geri: sudo axsos-gorunum 
 ```
 
 Menüde **AxsOS Görünümü** ile de açılır. MATE ve Xfce'de tema, simgeler ve duvar kâğıdı uygulanır.
+
+## Linux Mint'te Cinnamon yerine AxsDE
+
+[axsde-mint.deb](https://github.com/Nylithra/axs-os/releases/download/son-surum/axsde-mint.deb) AxsOS'un
+masaüstü ortamı **AxsDE**'yi Linux Mint'te tam oturum olarak çalıştırır. AxsDE burada X11 pencere yöneticisi ve
+birleştirici olur: Firefox, LibreOffice, Nemo ve bütün Mint uygulamaları AxsDE pencerelerinde (trafik ışığı
+düğmeleri, gölgeler) açılır. Üst çubuk, dock, başlatıcı (Super), masaüstü simgeleri, bildirimler (`notify-send`
+dahil), kilit ekranı (Super+L, kullanıcı parolası) ve AxsDE'nin kendi uygulamaları gelir.
+
+```sh
+sudo apt install ./axsde-mint.deb
+sudo axsde-mint etkinlestir     # AxsDE varsayılan masaüstü; Cinnamon giriş ekranından gizlenir
+sudo axsde-mint geri-al         # Cinnamon'a geri dön
+axsde-mint durum
+```
+
+`etkinlestir` LightDM'e `logind-check-graphical=true` da ekler: açılışta giriş ekranının gelmemesi
+(her seferinde `sudo systemctl restart lightdm` gerekmesi) sorunu düzelir. Cinnamon kaldırılmaz; AxsDE art arda
+çökerse oturum kendiliğinden Cinnamon'a geçer. Cinnamon'un ayar servisleri (tema, ses tuşları, güç), parola
+ajanı ve başlangıç uygulamaları AxsDE oturumunda da çalışır. Wi-Fi: üst çubuktaki ağ simgesine tıkla.
+Dock'a sabitlenecek uygulamalar: `~/.config/axsde-dock` (satır başına `.desktop` adı, ör. `firefox`).
+Günlük: `~/.cache/axsde-oturum.log`.

@@ -1,0 +1,69 @@
+#!/usr/bin/python3
+# AxsDE bildirim köprüsü: org.freedesktop.Notifications (notify-send, uygulamalar) →
+# AxsDE'nin bildirim kartları ($XDG_RUNTIME_DIR/axsde-bildirim FIFO'su, "başlık<TAB>metin" satırı).
+import os, re, sys
+from gi.repository import Gio, GLib
+
+XML = """<node><interface name="org.freedesktop.Notifications">
+<method name="Notify"><arg type="s" direction="in"/><arg type="u" direction="in"/><arg type="s" direction="in"/>
+<arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="as" direction="in"/>
+<arg type="a{sv}" direction="in"/><arg type="i" direction="in"/><arg type="u" direction="out"/></method>
+<method name="CloseNotification"><arg type="u" direction="in"/></method>
+<method name="GetCapabilities"><arg type="as" direction="out"/></method>
+<method name="GetServerInformation"><arg type="s" direction="out"/><arg type="s" direction="out"/>
+<arg type="s" direction="out"/><arg type="s" direction="out"/></method>
+<signal name="NotificationClosed"><arg type="u"/><arg type="u"/></signal>
+<signal name="ActionInvoked"><arg type="u"/><arg type="s"/></signal>
+</interface></node>"""
+
+FIFO = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "axsde-bildirim")
+sayac = 0
+
+
+def temiz(t):
+    t = re.sub(r"<[^>]*>", "", t or "")
+    for a, b in (("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", '"'), ("&apos;", "'")):
+        t = t.replace(a, b)
+    return " ".join(t.replace("\t", " ").split())[:300]
+
+
+def yolla(baslik, govde):
+    try:
+        fd = os.open(FIFO, os.O_WRONLY | os.O_NONBLOCK)
+        os.write(fd, (temiz(baslik) + "\t" + temiz(govde) + "\n").encode("utf-8", "replace"))
+        os.close(fd)
+    except OSError:
+        pass
+
+
+def cagri(baglanti, gonderen, yol, arayuz, yontem, p, cagri_):
+    global sayac
+    if yontem == "Notify":
+        uyg, yerine, _simge, baslik, govde = p[0], p[1], p[2], p[3], p[4]
+        sayac = yerine or sayac + 1
+        yolla(baslik or uyg, govde)
+        cagri_.return_value(GLib.Variant("(u)", (sayac,)))
+    elif yontem == "CloseNotification":
+        cagri_.return_value(None)
+    elif yontem == "GetCapabilities":
+        cagri_.return_value(GLib.Variant("(as)", (["body"],)))
+    elif yontem == "GetServerInformation":
+        cagri_.return_value(GLib.Variant("(ssss)", ("AxsDE", "AxsOS", "1.0", "1.2")))
+
+
+def edinildi(baglanti, ad):
+    pass
+
+
+def kaybedildi(baglanti, ad):
+    sys.exit(0)
+
+
+def bagli(baglanti, ad):
+    bilgi = Gio.DBusNodeInfo.new_for_xml(XML)
+    baglanti.register_object("/org/freedesktop/Notifications", bilgi.interfaces[0], cagri, None, None)
+
+
+Gio.bus_own_name(Gio.BusType.SESSION, "org.freedesktop.Notifications", Gio.BusNameOwnerFlags.NONE,
+                 bagli, edinildi, kaybedildi)
+GLib.MainLoop().run()

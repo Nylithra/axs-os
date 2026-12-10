@@ -55,6 +55,14 @@ static void s_init(Win *w, const char *arg)
         st->page = PAGE_STORAGE;
     else if (arg && !strcmp(arg, "hesap"))
         st->page = PAGE_ACCOUNT;
+    if (axsde_x11)
+        st->page = 1;
+}
+
+/* Linux Mint'te hesap, ağ, saat ve depolama sistemin kendi ayarlarındadır */
+static int page_visible(int i)
+{
+    return !axsde_x11 || i == 1 || i == 2 || i == 6;
 }
 
 static void section(Surf *s, int x, int y, const char *t, const char *sub)
@@ -480,7 +488,12 @@ static void page_system(Surf *s, SetSt *st, UiState *u, Rect a)
         draw_text_fit(s, F_UI_BOLD, 13, r.x + 180, r.y + 11, r.w - 190, T.text, rows[i].v);
     }
     y += 6 * 44 + 20;
-    if (ui_button(s, u, (Rect){ a.x, y, 210, 40 }, "Metin konsoluna geç", BTN_NORMAL))
+    if (axsde_x11) {
+        if (ui_button(s, u, (Rect){ a.x, y, 210, 40 }, "Sistem ayarları", BTN_NORMAL))
+            plat_system_settings();
+        if (ui_button(s, u, (Rect){ a.x + 222, y, 180, 40 }, "Oturumu kapat", BTN_NORMAL))
+            wm_quit(0);
+    } else if (ui_button(s, u, (Rect){ a.x, y, 210, 40 }, "Metin konsoluna geç", BTN_NORMAL))
         wm_quit(0);
 }
 
@@ -580,8 +593,10 @@ static void s_draw(Win *w, Surf *s)
     Rect side = { 0, 0, 200, s->h };
     fill_rect(s, side, T.base);
     fill_rect(s, (Rect){ side.w - 1, 0, 1, s->h }, T.border);
-    for (int i = 0; i < N_PAGES; i++) {
-        Rect r = { 10, 14 + i * 44, side.w - 20, 38 };
+    for (int i = 0, k = 0; i < N_PAGES; i++) {
+        if (!page_visible(i))
+            continue;
+        Rect r = { 10, 14 + k++ * 44, side.w - 20, 38 };
         int sel = i == st->page;
         int hov = ui_hover(u, r);
         if (sel)

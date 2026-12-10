@@ -241,7 +241,8 @@ void apps_scan(void)
         add_builtin(&APP_PACKAGES, "Sistem");   /* Mint'te yerine Yazılım Yöneticisi */
     add_builtin(&APP_MONITOR, "Sistem");
     add_builtin(&APP_SETTINGS, "Sistem");
-    add_builtin(&APP_ABOUT, "Sistem");
+    if (!axsde_x11)
+        add_builtin(&APP_ABOUT, "Sistem");
     int nb = n_apps;
     DIR *d = opendir(APPS_DIR);
     struct dirent *de;

@@ -77,7 +77,7 @@ enum {
     A_NET_WM_WINDOW_TYPE_TOOLTIP, A_NET_WM_WINDOW_TYPE_DROPDOWN_MENU, A_NET_WM_WINDOW_TYPE_POPUP_MENU,
     A_NET_WM_WINDOW_TYPE_COMBO, A_NET_WM_WINDOW_TYPE_DND, A_NET_FRAME_EXTENTS, A_NET_REQUEST_FRAME_EXTENTS,
     A_NET_WORKAREA, A_NET_NUMBER_OF_DESKTOPS, A_NET_CURRENT_DESKTOP, A_NET_DESKTOP_GEOMETRY, A_NET_WM_PID,
-    A_NET_WM_DESKTOP, A_NET_WM_ALLOWED_ACTIONS, A_GTK_FRAME_EXTENTS, A_AXSDE_PANO, A_COUNT
+    A_NET_WM_DESKTOP, A_NET_WM_ALLOWED_ACTIONS, A_GTK_FRAME_EXTENTS, A_AXSDE_PANO, A_NET_WM_CM_S0, A_COUNT
 };
 static const char *ATOM_NAMES[A_COUNT] = {
     "WM_PROTOCOLS", "WM_DELETE_WINDOW", "WM_TAKE_FOCUS", "WM_STATE", "WM_CHANGE_STATE",
@@ -90,7 +90,7 @@ static const char *ATOM_NAMES[A_COUNT] = {
     "_NET_WM_WINDOW_TYPE_TOOLTIP", "_NET_WM_WINDOW_TYPE_DROPDOWN_MENU", "_NET_WM_WINDOW_TYPE_POPUP_MENU",
     "_NET_WM_WINDOW_TYPE_COMBO", "_NET_WM_WINDOW_TYPE_DND", "_NET_FRAME_EXTENTS", "_NET_REQUEST_FRAME_EXTENTS",
     "_NET_WORKAREA", "_NET_NUMBER_OF_DESKTOPS", "_NET_CURRENT_DESKTOP", "_NET_DESKTOP_GEOMETRY", "_NET_WM_PID",
-    "_NET_WM_DESKTOP", "_NET_WM_ALLOWED_ACTIONS", "_GTK_FRAME_EXTENTS", "_AXSDE_PANO",
+    "_NET_WM_DESKTOP", "_NET_WM_ALLOWED_ACTIONS", "_GTK_FRAME_EXTENTS", "_AXSDE_PANO", "_NET_WM_CM_S0",
 };
 static xcb_atom_t A[A_COUNT];
 
@@ -578,8 +578,19 @@ static void manage(xcb_window_t id)
         x = wa.x + (wa.w - cw) / 2 - 60 + off;
         y = wa.y + (wa.h - ch - th) / 2 - 30 + off;
     }
+    /* GTK istemci tarafı gölge payı: görünen çerçeve üst çubuğun altında kalsın */
+    int ext_top = 0;
+    {
+        xcb_get_property_reply_t *fr = xcb_get_property_reply(X,
+            xcb_get_property(X, 0, id, A[A_GTK_FRAME_EXTENTS], XCB_ATOM_CARDINAL, 0, 4), NULL);
+        if (fr && xcb_get_property_value_length(fr) >= 16)
+            ext_top = (int)((uint32_t *)xcb_get_property_value(fr))[2];
+        free(fr);
+        if (ext_top > 100)
+            ext_top = 0;
+    }
     x = clampi(x, wa.x - cw + 80, wa.x + wa.w - 80);
-    y = clampi(y, wa.y, wa.y + wa.h - 40);
+    y = clampi(y, wa.y - ext_top, wa.y + wa.h - 40);
     if (type == 3) {
         x = (SCREEN_W - cw) / 2;
         y = (SCREEN_H - ch) / 2;
@@ -624,6 +635,10 @@ static void manage(xcb_window_t id)
     xcb_atom_t st[8];
     int nst = get_atoms(id, A[A_NET_WM_STATE], st, 8);
     xcb_map_window(X, id);
+    if (at->map_state == XCB_MAP_STATE_VIEWABLE) {   /* zaten açık (AxsDE yeniden başladı): MapNotify gelmez */
+        c->mapped = 1;
+        name_pixmap(c);
+    }
     for (int i = 0; i < nst; i++)
         if (st[i] == A[A_NET_WM_STATE_FULLSCREEN])
             wm_set_fullscreen(w, 1);
@@ -735,12 +750,15 @@ static void ewmh_init(void)
         A[A_NET_WM_STATE_MAXIMIZED_VERT], A[A_NET_WM_STATE_MAXIMIZED_HORZ], A[A_NET_WM_STATE_HIDDEN],
         A[A_NET_WM_STATE_FOCUSED], A[A_NET_CLOSE_WINDOW], A[A_NET_WM_MOVERESIZE], A[A_NET_WM_WINDOW_TYPE],
         A[A_NET_FRAME_EXTENTS], A[A_NET_REQUEST_FRAME_EXTENTS], A[A_NET_WORKAREA], A[A_NET_NUMBER_OF_DESKTOPS],
-        A[A_NET_CURRENT_DESKTOP], A[A_NET_DESKTOP_GEOMETRY], A[A_NET_WM_DESKTOP],
+        A[A_NET_CURRENT_DESKTOP], A[A_NET_DESKTOP_GEOMETRY], A[A_NET_WM_DESKTOP], A[A_GTK_FRAME_EXTENTS],
     };
     set_atoms(root, A[A_NET_SUPPORTED], sup, (int)(sizeof sup / sizeof sup[0]));
     xcb_change_property(X, XCB_PROP_MODE_REPLACE, root, A[A_NET_SUPPORTING_WM_CHECK], XCB_ATOM_WINDOW, 32, 1, &wcheck);
     xcb_change_property(X, XCB_PROP_MODE_REPLACE, wcheck, A[A_NET_SUPPORTING_WM_CHECK], XCB_ATOM_WINDOW, 32, 1, &wcheck);
     xcb_change_property(X, XCB_PROP_MODE_REPLACE, wcheck, A[A_NET_WM_NAME], A[A_UTF8_STRING], 8, 5, "AxsDE");
+    /* birleştirici biz: GTK saydam (ARGB) pencere, gölge ve yuvarlak köşe kullanır */
+    if (!getenv("AXSDE_CM_YOK"))
+        xcb_set_selection_owner(X, wcheck, A[A_NET_WM_CM_S0], XCB_CURRENT_TIME);
     uint32_t one = 1, zero = 0, geo[2] = { (uint32_t)SCREEN_W, (uint32_t)SCREEN_H };
     set_cardinals(root, A[A_NET_NUMBER_OF_DESKTOPS], &one, 1);
     set_cardinals(root, A[A_NET_CURRENT_DESKTOP], &zero, 1);
@@ -1047,6 +1065,10 @@ static void selection_request(xcb_selection_request_event_t *e)
     n.time = e->time;
     n.property = XCB_NONE;
     xcb_atom_t prop = e->property ? e->property : e->target;
+    if (e->selection != A[A_CLIPBOARD] && e->selection != XCB_ATOM_PRIMARY) {
+        xcb_send_event(X, 0, e->requestor, XCB_EVENT_MASK_NO_EVENT, (const char *)&n);
+        return;
+    }
     const char *t = clip_text ? clip_text : "";
     if (e->target == A[A_TARGETS]) {
         xcb_atom_t tg[] = { A[A_TARGETS], A[A_UTF8_STRING], A[A_STRING], A[A_TEXT] };
@@ -1458,6 +1480,20 @@ int plat_sync(void)
         last_focus = want;
     }
 
+    /* kilit ekranı: klavyeyi etkin olarak yakala (bir uygulama odağı geri alamasın);
+       yakalanamazsa (başka bir uygulamanın açık menüsü) sonraki turda yeniden denenir */
+    static int kgrab;
+    int lock = login_active();
+    if (lock && !kgrab) {
+        xcb_grab_keyboard_reply_t *g = xcb_grab_keyboard_reply(X,
+            xcb_grab_keyboard(X, 1, wcheck, XCB_CURRENT_TIME, XCB_GRAB_MODE_ASYNC, XCB_GRAB_MODE_ASYNC), NULL);
+        kgrab = g && g->status == XCB_GRAB_STATUS_SUCCESS;
+        free(g);
+    } else if (!lock && kgrab) {
+        xcb_ungrab_keyboard(X, XCB_CURRENT_TIME);
+        kgrab = 0;
+    }
+
     /* çalışma alanı (büyütülen uygulamalar için) */
     static Rect last_wa;
     Rect wa = wm_work_area();
@@ -1516,8 +1552,82 @@ void plat_draw_overlays(Surf *s, Rect clip)
 
 int plat_soft_cursor(void) { return 0; }
 
+void plat_system_settings(void)
+{
+    static const char *cands[] = { "cinnamon-settings", "gnome-control-center", "mate-control-center",
+                                   "xfce4-settings-manager", NULL };
+    for (int i = 0; cands[i]; i++) {
+        char p[256];
+        snprintf(p, sizeof p, "/usr/bin/%s", cands[i]);
+        if (access(p, X_OK) == 0) {
+            char *argv[] = { p, NULL };
+            spawn_detached(argv);
+            return;
+        }
+    }
+    wm_notify("Sistem ayarları", "Ayarlar uygulaması bulunamadı", IC_SETTINGS);
+}
+
+void plat_open_network(void)
+{
+    if (access("/usr/bin/cinnamon-settings", X_OK) == 0) {
+        char *argv[] = { "cinnamon-settings", "network", NULL };
+        spawn_detached(argv);
+    } else if (access("/usr/bin/nm-connection-editor", X_OK) == 0) {
+        char *argv[] = { "nm-connection-editor", NULL };
+        spawn_detached(argv);
+    } else {
+        wm_notify("Ağ", "Ağ ayarları uygulaması bulunamadı", IC_NETWORK);
+    }
+}
+
+/* Bildirim köprüsü (axsde-bildirim, org.freedesktop.Notifications): "başlık<TAB>metin" satırları */
+static int notif_fd = -2;
+static void notif_poll(void)
+{
+    if (notif_fd == -2) {
+        const char *rt = getenv("XDG_RUNTIME_DIR");
+        char p[512];
+        snprintf(p, sizeof p, "%s/axsde-bildirim", rt ? rt : "/tmp");
+        struct stat st;
+        if (lstat(p, &st) == 0 && !S_ISFIFO(st.st_mode))
+            unlink(p);
+        mkfifo(p, 0600);
+        notif_fd = open(p, O_RDWR | O_NONBLOCK | O_CLOEXEC);
+    }
+    if (notif_fd < 0)
+        return;
+    static char buf[8192];
+    static size_t len;
+    ssize_t r;
+    while ((r = read(notif_fd, buf + len, sizeof buf - 1 - len)) > 0) {
+        len += (size_t)r;
+        buf[len] = 0;
+        char *nl;
+        while ((nl = memchr(buf, '\n', len))) {
+            *nl = 0;
+            char *body = strchr(buf, '\t');
+            if (body)
+                *body++ = 0;
+            if (buf[0] || (body && body[0]))
+                wm_notify(buf[0] ? buf : "Bildirim", body ? body : "", IC_ABOUT);
+            size_t used = (size_t)(nl - buf) + 1;
+            memmove(buf, nl + 1, len - used);
+            len -= used;
+        }
+        if (len >= sizeof buf - 1)
+            len = 0;
+    }
+}
+
 void plat_tick(void)
 {
+    notif_poll();
+    /* saat: sistemin saat dilimi (yaz saati dahil) */
+    time_t now = time(NULL);
+    struct tm lt;
+    localtime_r(&now, &lt);
+    tz_offset_min = (int)(lt.tm_gmtoff / 60);
     /* klavye düzeni AxsDE'de değiştiyse X'e de uygula (uygulamalar aynı düzeni kullansın) */
     static int last = -1;
     if (last != kb_layout) {
@@ -1551,6 +1661,11 @@ int plat_power(int what)
 /* Kilit ekranı parolası (PAM) ve SVG simgeler (librsvg)               */
 /* ------------------------------------------------------------------ */
 
+static void pam_no_delay(int st, unsigned us, void *d)
+{
+    (void)st; (void)us; (void)d;
+}
+
 static int pam_conv_cb(int n, const struct pam_message **msg, struct pam_response **resp, void *data)
 {
     struct pam_response *r = calloc((size_t)n, sizeof *r);
@@ -1571,6 +1686,8 @@ int plat_check_password(const char *pw)
     const char *svc = access("/etc/pam.d/axsde", F_OK) == 0 ? "axsde" : "login";
     if (pam_start(svc, p->pw_name, &conv, &h) != PAM_SUCCESS)
         return 0;
+    /* pam_unix'in yanlış paroladaki ~2 sn bekleyişi ekranı dondurmasın (sarsıntı zaten uyarıyor) */
+    pam_set_item(h, PAM_FAIL_DELAY, (const void *)pam_no_delay);
     int ok = pam_authenticate(h, 0) == PAM_SUCCESS;
     pam_end(h, PAM_SUCCESS);
     return ok;
@@ -1613,6 +1730,12 @@ void plat_start(void)
 {
     scan_existing();
     update_client_list();
+    /* önceden açık pencereler (AxsDE yeniden başladı): yeni yönlendirilen içerikleri boş,
+       uygulamalardan yeniden çizmelerini iste */
+    for (int i = 0; i < ncli; i++) {
+        xcb_clear_area(X, 1, clis[i]->id, 0, 0, 0, 0);
+        clis[i]->need_full = 1;
+    }
     xcb_flush(X);
 }
 #endif

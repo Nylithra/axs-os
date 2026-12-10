@@ -45,7 +45,8 @@ static int ndmg;
 static int mouse_x, mouse_y;
 static int quit_code = -1;
 static char clock_text[64];
-static char net_text[64];
+static char net_text[64], bat_text[32];
+static Rect net_rect;
 
 /* sürükleme / boyutlandırma / yakalama */
 static Win *drag_win, *resize_win, *grab_win;
@@ -58,30 +59,85 @@ static int last_click_x, last_click_y, last_click_btn;
 
 /* dock */
 static int dock_hover = -1;
-static const App *DOCK[] = { &APP_TERMINAL, &APP_FILES, &APP_STUDIO, &APP_PACKAGES,
-                             &APP_MONITOR, &APP_SETTINGS, &APP_ABOUT };
-#define N_DOCK ((int)(sizeof DOCK / sizeof DOCK[0]))
-typedef struct { const App *builtin; Win *win; } DockItem;
-static DockItem ditems[N_DOCK + 12];
-static int ndock;
+static const App *DOCK_AXSOS[] = { &APP_TERMINAL, &APP_FILES, &APP_STUDIO, &APP_PACKAGES,
+                                   &APP_MONITOR, &APP_SETTINGS, &APP_ABOUT };
+/* Linux Mint: Market ve Hoş Geldin yerine sabitlenmiş .desktop uygulamaları (plat_dock_pins) */
+static const App *DOCK_X11[] = { &APP_TERMINAL, &APP_FILES, &APP_STUDIO, &APP_MONITOR, &APP_SETTINGS };
+#define DOCK (axsde_x11 ? DOCK_X11 : DOCK_AXSOS)
+#define N_DOCK_MAX 7
+#define N_DOCK (axsde_x11 ? 5 : 7)
+typedef struct { const App *builtin; Win *win; AppEntry *entry; } DockItem;
+static DockItem ditems[N_DOCK_MAX + 40];
+static int ndock, nfixed;   /* nfixed: ayraçtan önceki sabit öğe sayısı */
 
-/* Dock öğeleri: sabit yerleşikler + çalışan dış uygulamalar (her uygulamadan bir) */
+/* Linux Mint: ~/.config/axsde-dock (satır başına .desktop kimliği) ya da varsayılan liste */
+static int dock_pins(AppEntry **out, int max)
+{
+    static const char *DEF[] = { "firefox", "google-chrome", "mintinstall", "org.gnome.gedit",
+                                 "xed", "libreoffice-writer", NULL };
+    int n = 0;
+    char path[512], buf[2048];
+    const char *home = getenv("HOME");
+    snprintf(path, sizeof path, "%s/.config/axsde-dock", home ? home : "/root");
+    if (read_file(path, buf, sizeof buf) > 0) {
+        for (char *line = strtok(buf, "\n"); line && n < max; line = strtok(NULL, "\n")) {
+            char *e = line + strlen(line);
+            while (e > line && (e[-1] == ' ' || e[-1] == '\r'))
+                *--e = 0;
+            if (*line && *line != '#') {
+                AppEntry *a = apps_find(line);
+                if (a)
+                    out[n++] = a;
+            }
+        }
+        return n;
+    }
+    for (int i = 0; DEF[i] && n < max && n < 4; i++) {
+        AppEntry *a = apps_find(DEF[i]);
+        if (!a || (!strcmp(DEF[i], "google-chrome") && apps_find("firefox")) ||
+            (!strcmp(DEF[i], "xed") && apps_find("org.gnome.gedit")))
+            continue;
+        out[n++] = a;
+    }
+    return n;
+}
+
+static Win *entry_window(AppEntry *e)
+{
+    for (int i = nwins - 1; i >= 0; i--)
+        if (wins[i]->entry == e && wins[i]->app->external)
+            return wins[i];
+    return NULL;
+}
+
+/* Dock öğeleri: sabit yerleşikler (+ Mint'te sabitlenmiş uygulamalar) + çalışan dış uygulamalar */
 static void dock_build(void)
 {
     ndock = 0;
     for (int i = 0; i < N_DOCK; i++)
-        ditems[ndock++] = (DockItem){ DOCK[i], NULL };
-    for (int i = 0; i < nwins && ndock < N_DOCK + 12; i++) {
+        ditems[ndock++] = (DockItem){ DOCK[i], NULL, NULL };
+    if (axsde_x11) {
+        AppEntry *p[12];
+        int np = dock_pins(p, 12);
+        for (int i = 0; i < np; i++)
+            ditems[ndock++] = (DockItem){ NULL, NULL, p[i] };
+    }
+    nfixed = ndock;
+    for (int i = 0; i < nwins && ndock < N_DOCK_MAX + 36; i++) {
         Win *w = wins[i];
         if (!w->app->external)
             continue;
         int dup = 0;
-        for (int k = N_DOCK; k < ndock; k++)
-            if ((ditems[k].win->entry && w->entry && !strcmp(ditems[k].win->entry->id, w->entry->id)) ||
-                (!ditems[k].win->entry && !w->entry && !strcmp(win_app_name(ditems[k].win), win_app_name(w))))
+        for (int k = N_DOCK; k < ndock; k++) {
+            if (ditems[k].entry) {
+                if (ditems[k].entry == w->entry)
+                    dup = 1;
+            } else if ((ditems[k].win->entry && w->entry && !strcmp(ditems[k].win->entry->id, w->entry->id)) ||
+                       (!ditems[k].win->entry && !w->entry && !strcmp(win_app_name(ditems[k].win), win_app_name(w))))
                 dup = 1;
+        }
         if (!dup)
-            ditems[ndock++] = (DockItem){ NULL, w };
+            ditems[ndock++] = (DockItem){ NULL, w, NULL };
     }
 }
 
@@ -105,7 +161,7 @@ static int prompt_sel;   /* seçili bölümün sonu (baştan itibaren); yazınca
 static char prompt_title[96], prompt_msg[160], prompt_ok[32];
 static TextField pf;
 static PromptCb prompt_cb;
-enum { ACT_NONE, ACT_POWEROFF, ACT_REBOOT, ACT_CONSOLE, ACT_TERMINAL, ACT_WALLPAPER,
+enum { ACT_NONE, ACT_SYSSET, ACT_POWEROFF, ACT_REBOOT, ACT_CONSOLE, ACT_TERMINAL, ACT_WALLPAPER,
        ACT_SETTINGS, ACT_ABOUT, ACT_FILES, ACT_STUDIO, ACT_LOCK };
 
 /* bildirimler */
@@ -158,7 +214,7 @@ static Rect work_area(void)
 static int dock_x(int i)
 {
     /* dış uygulamalardan önce ayraç için boşluk */
-    return DOCK_PAD + 10 + i * (DOCK_ICON + 12) + (i >= N_DOCK ? 14 : 0);
+    return DOCK_PAD + 10 + i * (DOCK_ICON + 12) + (i >= nfixed ? 14 : 0);
 }
 
 static Rect dock_rect(void)
@@ -599,7 +655,7 @@ static void close_menu(void)
     wm_damage(rect_inset(menu_rect, -30));
 }
 
-static void spawn_detached(char *const argv[])
+void spawn_detached(char *const argv[])
 {
     pid_t p = fork();
     if (p == 0) {
@@ -664,6 +720,7 @@ static void do_action(int a)
     case ACT_POWEROFF: wm_shutdown(0); break;
     case ACT_REBOOT: wm_shutdown(1); break;
     case ACT_CONSOLE: if (!plat_power(2)) wm_quit(0); break;
+    case ACT_SYSSET: plat_system_settings(); break;
     case ACT_TERMINAL: wm_open(&APP_TERMINAL, NULL); break;
     case ACT_WALLPAPER:
         wallpaper_idx = (wallpaper_idx + 1) % N_WALLPAPERS;
@@ -854,6 +911,21 @@ static void update_net(void)
         snprintf(net_text, sizeof net_text, "%s", buf);
         damage_bar();
     }
+    /* pil (dizüstü): /sys/class/power_supply/BAT* */
+    char bt[32] = "";
+    for (int i = 0; i < 3 && !bt[0]; i++) {
+        char p[96], cap[16] = "", stt[32] = "";
+        snprintf(p, sizeof p, "/sys/class/power_supply/BAT%d/capacity", i);
+        if (read_file(p, cap, sizeof cap) <= 0)
+            continue;
+        snprintf(p, sizeof p, "/sys/class/power_supply/BAT%d/status", i);
+        read_file(p, stt, sizeof stt);
+        snprintf(bt, sizeof bt, "%s %%%d", !strncmp(stt, "Charging", 8) ? "Şarj" : "Pil", atoi(cap));
+    }
+    if (strcmp(bt, bat_text)) {
+        snprintf(bat_text, sizeof bat_text, "%s", bt);
+        damage_bar();
+    }
 }
 
 static Rect bar_logo_rect(void) { return (Rect){ 8, 3, 118, BAR_H - 6 }; }
@@ -889,6 +961,13 @@ static void draw_bar(Surf *s)
     nx -= nw;
     draw_text(s, F_UI, 12, nx, (BAR_H - font_height(F_UI, 12)) / 2, net_text[0] ? T.subtext : T.muted, nt);
     draw_icon(s, IC_NETWORK, nx - 22, 9, 16);
+    net_rect = (Rect){ nx - 28, 4, kl.x - 6 - (nx - 28), BAR_H - 8 };
+    if (bat_text[0]) {
+        int bw = text_width(F_UI_BOLD, 12, bat_text);
+        int bx = nx - 40 - bw;
+        draw_text(s, F_UI_BOLD, 12, bx, (BAR_H - font_height(F_UI_BOLD, 12)) / 2,
+                  atoi(strchr(bat_text, '%') + 1) <= 15 ? HEX(0xFF6B6B) : T.subtext, bat_text);
+    }
 }
 
 static void draw_dock(Surf *s)
@@ -897,8 +976,8 @@ static void draw_dock(Surf *s)
     draw_shadow(s, d, 20, 24, 8, 120);
     fill_rrect(s, d, 22, ALPHA(HEX(0x14141F), 200));
     stroke_rrect(s, d, 22, 1, ALPHA(HEX(0xFFFFFF), 34));
-    if (ndock > N_DOCK)
-        fill_rect(s, (Rect){ d.x + dock_x(N_DOCK) - 13, d.y + 14, 1, d.h - 28 }, ALPHA(HEX(0xFFFFFF), 50));
+    if (ndock > nfixed)
+        fill_rect(s, (Rect){ d.x + dock_x(nfixed) - 13, d.y + 14, 1, d.h - 28 }, ALPHA(HEX(0xFFFFFF), 50));
     for (int i = 0; i < ndock; i++) {
         int x = d.x + dock_x(i);
         int y = d.y + DOCK_PAD;
@@ -910,13 +989,17 @@ static void draw_dock(Surf *s)
         }
         if (ditems[i].builtin)
             draw_icon(s, ditems[i].builtin->icon, x, y, sz);
+        else if (ditems[i].entry)
+            app_draw_icon(s, ditems[i].entry, x, y, sz);
         else
             win_draw_icon(s, ditems[i].win, x, y, sz);
-        if (!ditems[i].builtin || wm_find(ditems[i].builtin))
+        if (ditems[i].builtin ? wm_find(ditems[i].builtin) != NULL :
+            ditems[i].entry ? entry_window(ditems[i].entry) != NULL : 1)
             fill_circle(s, d.x + dock_x(i) + DOCK_ICON / 2.0f, d.y + d.h - 7, 2.5f, T.text);
     }
     if (dock_hover >= 0 && dock_hover < ndock) {
-        const char *nm = ditems[dock_hover].builtin ? ditems[dock_hover].builtin->name : win_app_name(ditems[dock_hover].win);
+        const char *nm = ditems[dock_hover].builtin ? ditems[dock_hover].builtin->name :
+                         ditems[dock_hover].entry ? ditems[dock_hover].entry->name : win_app_name(ditems[dock_hover].win);
         int tw = text_width(F_UI_BOLD, 13, nm) + 24;
         int cx = d.x + dock_x(dock_hover) + DOCK_ICON / 2;
         Rect tip = { cx - tw / 2, d.y - 44, tw, 30 };
@@ -1153,8 +1236,10 @@ static void dock_click(int i)
     if (i < 0 || i >= ndock)
         return;
     const App *a = ditems[i].builtin;
-    Win *w = a ? wm_find(a) : ditems[i].win;
-    if (!w) {
+    Win *w = a ? wm_find(a) : ditems[i].entry ? entry_window(ditems[i].entry) : ditems[i].win;
+    if (!w && ditems[i].entry) {
+        app_launch(ditems[i].entry, NULL);
+    } else if (!w) {
         wm_open(a, NULL);
     } else if (w == wm_focused()) {
         minimize(w);
@@ -1380,7 +1465,16 @@ void wm_on_mouse(MouseEv *e)
                     { "AxsOS hakkında", ACT_ABOUT, IC_ABOUT },
                     { "Kilitle  (Super+L)", ACT_LOCK, IC_KEYBOARD },
                 };
-                open_menu(SCREEN_W - 250, BAR_H + 4, pm, 5);
+                static const MenuItem pm_x[] = {
+                    { "Kapat", ACT_POWEROFF, IC_POWER },
+                    { "Yeniden başlat", ACT_REBOOT, IC_REFRESH },
+                    { "Oturumu kapat", ACT_CONSOLE, IC_HOME },
+                    { "Kilitle  (Super+L)", ACT_LOCK, IC_KEYBOARD },
+                    { "Sistem ayarları", ACT_SYSSET, IC_SETTINGS },
+                };
+                open_menu(SCREEN_W - 250, BAR_H + 4, axsde_x11 ? pm_x : pm, 5);
+            } else if (axsde_x11 && rect_has(net_rect, e->x, e->y)) {
+                plat_open_network();
             } else if (rect_has(bar_layout_rect(), e->x, e->y)) {
                 kb_layout = !kb_layout;
                 config_save();
@@ -1645,6 +1739,17 @@ void wm_open_file(const char *path)
             spawn_detached(argv);
             return;
         }
+    }
+    if (axsde_x11 && ends_with(path, ".desktop")) {   /* Mint: uygulama başlatıcısı */
+        char *argv[] = { "gio", "launch", (char *)path, NULL };
+        spawn_detached(argv);
+        return;
+    }
+    if (axsde_x11 && !ends_with(path, ".axs") && !ends_with(path, ".nyl")) {
+        /* Linux Mint: sistemin varsayılan uygulaması */
+        char *argv[] = { "xdg-open", (char *)path, NULL };
+        spawn_detached(argv);
+        return;
     }
     static const char *img_ext[] = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", NULL };
     for (int i = 0; img_ext[i]; i++)

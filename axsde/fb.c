@@ -296,6 +296,8 @@ int plat_svg_load(const char *path, int size, Surf *out) { (void)path; (void)siz
 void plat_draw_overlays(Surf *s, Rect clip) { (void)s; (void)clip; }
 int plat_soft_cursor(void) { return 1; }
 int plat_power(int what) { (void)what; return 0; }
+void plat_system_settings(void) {}
+void plat_open_network(void) {}
 void plat_tick(void) {}
 void plat_start(void) {}
 #endif

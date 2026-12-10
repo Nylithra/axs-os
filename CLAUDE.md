@@ -31,6 +31,7 @@ Tek komutla derlenir; QEMU'da ve BIOS/UEFI ile açılan bir ISO olarak çalış�
 | `./build.sh deps` | Eksik derleme paketlerini kurar (sudo apt-get). |
 | `./build.sh deb` | Axs dili + `use arayuz` için Linux Mint/Ubuntu/Debian paketi → `build/out/axs_<sürüm>_all.deb` (`./build.sh`'e dahil değil, CI yapar). `scripts/ci-deb-test.sh` kurup `axs` ve GTK penceresini Xvfb'de dener, `axs-linux.deb` kopyasını çıkarır. |
 | `./build.sh gorunum` | Linux Mint (Cinnamon) için AxsOS görünüm paketi → `build/out/axsos-gorunum.deb`: "AxsOS" teması (linuxmint/mint-themes `MINT_THEMES_REF` Mint-Y-Dark'tan AxsOS renkleriyle sassc ile; trafik ışığı pencere düğmeleri), "AxsOS" simge teması ve 5 duvar kâğıdı (`mkicon icon ic-*` / `mkicon duvar`), Plank teması, `axsos-gorunum` aracı (uygula/geri-al/duvar/giris-ekrani; ayarları `~/.config/axsos-gorunum`'a yedekler). Önce `./build.sh axsde` (stb + yazı tipleri). `scripts/ci-gorunum-test.sh` dener. |
+| `./build.sh axsde-mint` | Linux Mint'te Cinnamon yerine AxsDE oturumu → `build/out/axsde-mint.deb`: AxsDE `-DAXSDE_X11` ile X11 pencere yöneticisi + birleştirici (`axsde/x11.c`), `axsde-oturum` (LightDM oturumu; XDG autostart, bildirim köprüsü, polkit; 3 çökmede Cinnamon'a düşer), `axsde-mint etkinlestir/geri-al/durum` (lightdm `user-session` + `logind-check-graphical`, AccountsService, Cinnamon dpkg-divert ile gizlenir). X geliştirme paketleri gerekir (betik söyler); `AXSDE_MINT_DOCKER=ubuntu:22.04` ile Docker'da (CI; Mint 21+22 uyumlu). `scripts/ci-axsde-mint-test.sh` Xvfb'de dener. |
 | `AXSOS_BUILD=/yol ./build.sh` | Derleme klasörünü değiştirir (`run.sh` de aynı değişkeni okur). |
 | `./build.sh clean` | `build/` çıktılarını siler, `build/downloads/` korunur. |
 | `./run.sh` | Metin kipi: kernel + initramfs, `-nographic`. Çıkış: `poweroff` ya da `Ctrl-a x`. |
@@ -81,6 +82,8 @@ apps/arayuz/              Kolay arayüz sunucusu: stdin komutlarıyla pencere ku
 axs-ek/                   Axs ekleri: axsarayuz.py ("use arayuz"), arayuz.md belgesi, ornekler/ (build-axs kurar);
                           arayuz_gtk.py (AxsOS dışı için GTK 3 arayuz sunucusu) ve deb/ (masaüstü, MIME, axs-ac,
                           GtkSourceView axs.lang) → build-deb.sh
+mint-axsde/               AxsDE Mint oturumu: axsde-oturum, axsde-mint, axsde-baslangic (autostart), axsde-bildirim
+                          (org.freedesktop.Notifications → $XDG_RUNTIME_DIR/axsde-bildirim FIFO), xsession .desktop, PAM
 mint-gorunum/             axsos-gorunum aracı, Plank teması, Cinnamon/GTK CSS ekleri, metacity-trafik.py (build-gorunum.sh)
 gorseller/                AxsOS logosu (saydam PNG) ve varsayılan duvar kâğıdı (4 çözünürlük)
 site/                     Tanıtım sitesi (Vercel: axs-project.vercel.app; kök dizin site/)
@@ -277,6 +280,16 @@ build/                    (git'e girmez)
     baş harfli avatar, yanlış parolada titreme), Super+L / güç menüsü "Kilitle" ile kilit ekranı.
     Ayarlar > Hesap: ad, parola değiştir, kilitle. `wm_prompt` alan türü 2 = gizli (parola).
   - Kapanış: `wm_shutdown(yeniden)` "Kapatılıyor…" ekranını çizip ~0,9 sn sonra poweroff/reboot çalıştırır.
+- **AxsDE Linux Mint'te** (`-DAXSDE_X11`): platform katmanı `fb.c` (AxsOS: DRM/fbdev + evdev, `#ifndef AXSDE_X11`)
+  yerine `x11.c` (xcb): Composite (MANUAL yönlendirme, COW, MIT-SHM ile çıktı), Damage, istemci içeriği
+  `name_window_pixmap` + `shm_get_image`; X pencereleri AxsDE'nin çizdiği yerde durur, yığın sırası AxsDE'ninkiyle
+  aynı, girdi doğrudan uygulamaya gider (AxsDE'nin başlık/boyutlandırma/çubuk/dock/menü alanları InputOnly
+  pencereler). EWMH/ICCCM: `_NET_WM_STATE`, `_NET_WM_MOVERESIZE` (GTK CSD), `_GTK_FRAME_EXTENTS`, `_NET_WM_CM_S0`
+  (GTK gölgeleri), Motif (CSD = `nochrome`), diyalog/menü/ipucu türleri, override-redirect pencereler üst katman.
+  `.desktop` uygulamaları (Name[tr], Categories → Türkçe kategori, simge temaları, SVG librsvg ile), kilit
+  ekranı PAM (`/etc/pam.d/axsde`), pano X CLIPBOARD, saat sistem saat diliminden, ayarlar `~/.config/axsde.conf`,
+  soket `$XDG_RUNTIME_DIR/axsde.sock`. Mint'te Ayarlar'da yalnızca Görünüm/Klavye/Sistem; Market ve Hoş Geldin yok;
+  dock'ta sabit `.desktop` uygulamaları (`~/.config/axsde-dock`); dosyalar `xdg-open` ile.
 - **Açılış görünümü**: GRUB gfxterm + `boot/grub/arka.png` (logo), menü gizli (`timeout_style=hidden`,
   2 sn; Esc/Shift ile görünür). Varsayılan girdi sessiz: `quiet loglevel=3 fbcon=logo-pos:center
   vt.global_cursor_default=0 initramfs_async=0`. Çekirdek logosu `CONFIG_LOGO` (build-kernel
@@ -287,7 +300,7 @@ build/                    (git'e girmez)
 
 ## GitHub Actions (`.github/workflows/build.yml`)
 
-Her push'ta: `./build.sh deps` → `./build.sh` → `./build.sh deb` + `scripts/ci-deb-test.sh` + `./build.sh gorunum` + `scripts/ci-gorunum-test.sh` → `scripts/ci-test.sh` (ISO QEMU'da açılıp test
+Her push'ta: `./build.sh deps` → `./build.sh` → `./build.sh deb` + `scripts/ci-deb-test.sh` + `./build.sh gorunum` + `scripts/ci-gorunum-test.sh` + `./build.sh axsde-mint` (Docker ubuntu:22.04) + `scripts/ci-axsde-mint-test.sh` → `scripts/ci-test.sh` (ISO QEMU'da açılıp test
 edilir; başarısızsa yayın yapılmaz) → `scripts/ci-kalici-test.sh` → `sudo ./build.sh tarayici` → `scripts/ci-tarayici-test.sh`
 (ISO'da Firefox ve Chrome internetten kurulup sayfa açar) → artifact (ISO, SHA256SUMS,
 ekran görüntüleri, seri günlükler, `axs-linux.deb`, `axsos-gorunum.deb`) → **`paketler`** sürümüne uzak depo (INDEX, .axp, simgeler)

@@ -1,0 +1,3 @@
+# AxsDE kilit ekranı: kullanıcının kendi parolası
+@include common-auth
+@include common-account

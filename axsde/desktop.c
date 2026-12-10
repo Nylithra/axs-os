@@ -323,7 +323,7 @@ void desktop_init(void)
     const char *home = getenv("HOME") ? getenv("HOME") : "/root";
     char mark[PATH_MAX];
     snprintf(mark, sizeof mark, "%s/.config/axsde-masaustu-hazir", home);
-    if (access(mark, F_OK) != 0) {
+    if (access(mark, F_OK) != 0 && !axsde_x11) {   /* Mint'te kullanıcının masaüstüne dokunma */
         /* ilk açılış: birkaç kısayol ve kısa bir rehber */
         mkdir(desktop_dir(), 0755);
         mkshortcut("dosyalar", "Dosyalar");

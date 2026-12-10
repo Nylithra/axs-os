@@ -465,6 +465,9 @@ int  plat_svg_load(const char *path, int size, Surf *out); /* -1 desteklenmiyor 
 void plat_draw_overlays(Surf *s, Rect clip); /* menü, ipucu gibi X açılır pencereleri */
 int  plat_soft_cursor(void);         /* 1 = fare imlecini AxsDE çizer */
 int  plat_power(int what);           /* 0 kapat, 1 yeniden başlat, 2 oturumu kapat; 1 = üstlendi */
+void plat_system_settings(void);     /* Mint: sistemin ayarlar uygulaması */
+void spawn_detached(char *const argv[]);
+void plat_open_network(void);        /* Mint: ağ / Wi-Fi ayarları */
 void plat_tick(void);
 void plat_start(void);                /* uygulama kaydı hazır: varolan pencereleri yönet */
 void input_key(int code, int value); /* platform katmanından gelen tuş (linux KEY_*) */

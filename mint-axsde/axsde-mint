@@ -1,0 +1,112 @@
+#!/bin/sh
+# axsde-mint: Linux Mint'te giriş masaüstünü AxsDE yapar / Cinnamon'a geri döner.
+#   sudo axsde-mint etkinlestir [--cinnamon-kalsin]   AxsDE varsayılan; Cinnamon giriş ekranından gizlenir
+#   sudo axsde-mint geri-al                            Cinnamon'a geri dön (her şey eski haline)
+#   axsde-mint durum
+set -e
+VERI=/var/lib/axsde-mint
+CONF=/etc/lightdm/lightdm.conf.d/90-axsde.conf
+OTURUMLAR="cinnamon cinnamon2d cinnamon-wayland"
+
+root_mu() { [ "$(id -u)" = 0 ] || { echo "Yönetici yetkisi gerekli: sudo axsde-mint $1" >&2; exit 1; }; }
+
+kullanicilar() {
+    awk -F: '$3 >= 1000 && $3 < 60000 && $7 !~ /(nologin|false)$/ { print $1 }' /etc/passwd
+}
+
+xsession_ayarla() {   # $1 kullanıcı, $2 oturum
+    u=$1; s=$2
+    yol=$(busctl call org.freedesktop.Accounts /org/freedesktop/Accounts org.freedesktop.Accounts \
+          FindUserByName s "$u" 2>/dev/null | awk '{print $2}' | tr -d '"') || yol=
+    if [ -n "$yol" ] && busctl call org.freedesktop.Accounts "$yol" org.freedesktop.Accounts.User \
+          SetXSession s "$s" >/dev/null 2>&1; then
+        :
+    else
+        f=/var/lib/AccountsService/users/$u
+        mkdir -p /var/lib/AccountsService/users
+        [ -f "$f" ] || printf '[User]\n' > "$f"
+        if grep -q '^XSession=' "$f"; then sed -i "s/^XSession=.*/XSession=$s/" "$f"
+        else sed -i "/^\[User\]/a XSession=$s" "$f"; fi
+    fi
+    ev=$(getent passwd "$u" | cut -d: -f6)
+    if [ -f "$ev/.dmrc" ]; then sed -i "s/^Session=.*/Session=$s/" "$ev/.dmrc"; fi
+}
+
+xsession_oku() {
+    f=/var/lib/AccountsService/users/$1
+    [ -f "$f" ] && sed -n 's/^XSession=//p' "$f" | head -1
+    return 0
+}
+
+etkinlestir() {
+    root_mu etkinlestir
+    [ -f /usr/share/xsessions/axsde.desktop ] || { echo "axsde.desktop yok: paket bozuk" >&2; exit 1; }
+    mkdir -p "$VERI" /etc/lightdm/lightdm.conf.d
+    cat > "$CONF" <<'E'
+# axsde-mint: AxsDE varsayılan masaüstü
+[LightDM]
+# açılışta ekran kartı hazır olmadan giriş ekranının başlamaması (her açılışta
+# "systemctl restart lightdm" gerekmesi) sorununa çözüm
+logind-check-graphical=true
+
+[Seat:*]
+user-session=axsde
+E
+    for u in $(kullanicilar); do
+        if [ ! -f "$VERI/oturum-$u" ]; then
+            onceki=$(xsession_oku "$u")
+            echo "${onceki:-cinnamon}" > "$VERI/oturum-$u"
+        fi
+        xsession_ayarla "$u" axsde
+        echo "  $u: giriş masaüstü AxsDE"
+    done
+    if [ "$1" != "--cinnamon-kalsin" ]; then
+        for s in $OTURUMLAR; do
+            f=/usr/share/xsessions/$s.desktop
+            if [ -f "$f" ] && ! dpkg-divert --list "$f" | grep -q axsde; then
+                dpkg-divert --quiet --package axsde-mint --rename --divert "$f.axsde-gizli" --add "$f"
+                echo "  Cinnamon ($s) giriş ekranından gizlendi"
+            fi
+        done
+    fi
+    echo "Tamam: bir sonraki girişte AxsDE açılır. Hemen geçmek için oturumu kapatın"
+    echo "(ya da: sudo systemctl restart lightdm). Geri dönmek için: sudo axsde-mint geri-al"
+}
+
+geri_al() {
+    root_mu geri-al
+    rm -f "$CONF"
+    for s in $OTURUMLAR; do
+        f=/usr/share/xsessions/$s.desktop
+        if dpkg-divert --list "$f" | grep -q axsde; then
+            dpkg-divert --quiet --package axsde-mint --rename --remove "$f"
+            echo "  Cinnamon ($s) giriş ekranında yeniden görünür"
+        fi
+    done
+    for u in $(kullanicilar); do
+        s=cinnamon
+        [ -f "$VERI/oturum-$u" ] && s=$(cat "$VERI/oturum-$u")
+        [ "$s" = axsde ] && s=cinnamon
+        xsession_ayarla "$u" "$s"
+        rm -f "$VERI/oturum-$u"
+        echo "  $u: giriş masaüstü $s"
+    done
+    echo "Tamam: bir sonraki girişte Cinnamon açılır."
+}
+
+durum() {
+    if [ -f "$CONF" ]; then echo "AxsDE varsayılan masaüstü: evet"; else echo "AxsDE varsayılan masaüstü: hayır"; fi
+    for u in $(kullanicilar); do echo "  $u: $(xsession_oku "$u" || true)"; done
+    for s in $OTURUMLAR; do
+        f=/usr/share/xsessions/$s.desktop
+        dpkg-divert --list "$f" 2>/dev/null | grep -q axsde && echo "  $s: gizli"
+    done
+    echo "Oturum günlüğü: ~/.cache/axsde-oturum.log"
+}
+
+case "$1" in
+    etkinlestir|etkinleştir|ac) shift; etkinlestir "$@" ;;
+    geri-al|geri_al|kapat) geri_al ;;
+    durum|"") durum ;;
+    *) sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

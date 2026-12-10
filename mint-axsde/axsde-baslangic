@@ -1,0 +1,103 @@
+#!/usr/bin/python3
+# AxsDE oturumunun başlangıç uygulamaları (XDG Autostart):
+#   /etc/xdg/autostart + ~/.config/autostart (aynı adlı kullanıcı dosyası sistemdekini geçersiz kılar).
+# Cinnamon'un ayar servisleri (csd-xsettings: GTK teması/yazı tipleri, csd-media-keys: ses tuşları,
+# csd-power, csd-keyboard...), parola ajanı (polkit), ağ ajanı (nm-applet) burada başlar.
+# Cinnamon kabuğuna özgü olanlar ve AxsDE'nin kendisinin yaptıkları atlanır.
+import os, shlex, shutil, subprocess, sys
+
+ATLA = {
+    "nemo-autostart",                          # nemo-desktop: masaüstünü AxsDE çiziyor
+    "cinnamon-settings-daemon-background",     # duvar kâğıdını AxsDE çiziyor
+    "cinnamon-settings-daemon-screensaver-proxy",
+    "cinnamon-screensaver", "plank", "picom", "compton", "xcompmgr", "tint2", "polybar",
+    "axsos-gorunum",
+}
+EVRE = {"Initialization": 0, "WindowManager": 1, "Panel": 2, "Desktop": 3, "Applications": 4}
+
+
+def oku(yol):
+    d = {}
+    bolum = None
+    try:
+        with open(yol, encoding="utf-8", errors="replace") as f:
+            for satir in f:
+                satir = satir.strip()
+                if satir.startswith("["):
+                    bolum = satir
+                elif bolum == "[Desktop Entry]" and "=" in satir and not satir.startswith("#"):
+                    k, v = satir.split("=", 1)
+                    d.setdefault(k.strip(), v.strip())
+    except OSError:
+        pass
+    return d
+
+
+def liste(v):
+    return [x.strip().lower() for x in v.split(";") if x.strip()]
+
+
+def kosul(c):
+    p = c.split()
+    if not p:
+        return True
+    if p[0] == "GSettings" and len(p) >= 3:
+        try:
+            r = subprocess.run(["gsettings", "get", p[1], p[2]], capture_output=True, text=True, timeout=3)
+            return r.stdout.strip() == "true"
+        except Exception:
+            return True
+    if p[0] in ("if-exists", "unless-exists") and len(p) >= 2:
+        y = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), p[1])
+        return os.path.exists(y) == (p[0] == "if-exists")
+    return True
+
+
+def main():
+    masaustleri = set(liste(os.environ.get("XDG_CURRENT_DESKTOP", "").replace(":", ";"))) | {"axsde"}
+    dizinler = [os.path.join(d, "autostart") for d in
+                os.environ.get("XDG_CONFIG_DIRS", "/etc/xdg").split(":") if d]
+    dizinler.reverse()
+    dizinler.append(os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "autostart"))
+    girdiler = {}
+    for d in dizinler:
+        try:
+            for ad in os.listdir(d):
+                if ad.endswith(".desktop"):
+                    girdiler[ad] = os.path.join(d, ad)
+        except OSError:
+            pass
+    calis = []
+    for ad, yol in girdiler.items():
+        kok = ad[:-8]
+        e = oku(yol)
+        if kok in ATLA or not e.get("Exec"):
+            continue
+        if e.get("Hidden", "").lower() == "true" or e.get("X-GNOME-Autostart-enabled", "").lower() == "false":
+            continue
+        if "OnlyShowIn" in e and not (set(liste(e["OnlyShowIn"])) & masaustleri):
+            continue
+        if "NotShowIn" in e and set(liste(e["NotShowIn"])) & masaustleri:
+            continue
+        if e.get("TryExec") and not shutil.which(e["TryExec"]):
+            continue
+        if not kosul(e.get("AutostartCondition", "")):
+            continue
+        try:
+            argv = [a for a in shlex.split(e["Exec"]) if not (len(a) == 2 and a[0] == "%")]
+        except ValueError:
+            continue
+        if not argv or not shutil.which(argv[0]):
+            continue
+        calis.append((EVRE.get(e.get("X-GNOME-Autostart-Phase", "Applications"), 4), kok, argv))
+    calis.sort()
+    for _, kok, argv in calis:
+        try:
+            subprocess.Popen(argv, stdin=subprocess.DEVNULL, start_new_session=True)
+            print("axsde-baslangic:", kok, flush=True)
+        except OSError as h:
+            print("axsde-baslangic:", kok, "başlatılamadı:", h, file=sys.stderr, flush=True)
+
+
+if __name__ == "__main__":
+    main()

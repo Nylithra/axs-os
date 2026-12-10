@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=AxsDE
+Name[tr]=AxsDE
+Comment=AxsOS masaüstü ortamı
+Comment[en]=The AxsOS desktop environment
+Exec=/usr/bin/axsde-oturum
+TryExec=/usr/bin/axsde
+Type=Application
+DesktopNames=X-Cinnamon;AxsDE

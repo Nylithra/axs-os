@@ -1,0 +1,69 @@
+#!/bin/sh
+# AxsDE oturumu (Linux Mint): giriş ekranı (LightDM) /usr/share/xsessions/axsde.desktop ile başlatır.
+# AxsDE pencere yöneticisi + birleştirici olarak çalışır; Mint'in bütün uygulamaları AxsDE
+# pencerelerinde açılır. AxsDE beklenmedik biçimde art arda çökerse Cinnamon'a geçilir.
+GUNLUK="${XDG_CACHE_HOME:-$HOME/.cache}/axsde-oturum.log"
+mkdir -p "$(dirname "$GUNLUK")"
+[ -f "$GUNLUK" ] && [ "$(stat -c %s "$GUNLUK" 2>/dev/null || echo 0)" -gt 1048576 ] && mv -f "$GUNLUK" "$GUNLUK.eski"
+exec >>"$GUNLUK" 2>&1
+echo "== AxsDE oturumu: $(date)"
+
+# oturum veri yolu (LightDM'in Xsession'ı çoğunlukla kurar)
+if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-run-session >/dev/null; then
+    exec dbus-run-session -- "$0" "$@"
+fi
+export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-X-Cinnamon:AxsDE}"
+export XDG_SESSION_DESKTOP=axsde DESKTOP_SESSION=axsde
+command -v dbus-update-activation-environment >/dev/null &&
+    dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP \
+        XDG_SESSION_DESKTOP DESKTOP_SESSION XDG_RUNTIME_DIR 2>/dev/null
+command -v xsetroot >/dev/null && xsetroot -cursor_name left_ptr
+[ -n "$XDG_RUNTIME_DIR" ] || export XDG_RUNTIME_DIR="/tmp/axsde-$(id -u)"
+mkdir -p "$XDG_RUNTIME_DIR"
+
+yardimcilar() {
+    # bildirimler (notify-send ve uygulamalar) AxsDE kartlarında
+    /usr/lib/axsde/axsde-bildirim &
+    # parola ajanı: Cinnamon kabuğu olmadan yönetici parolası penceresi
+    for a in /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 \
+             /usr/libexec/polkit-gnome-authentication-agent-1 \
+             /usr/lib/x86_64-linux-gnu/polkit-mate/polkit-mate-authentication-agent-1 \
+             /usr/libexec/polkit-mate-authentication-agent-1 /usr/bin/lxpolkit; do
+        if [ -x "$a" ]; then
+            pgrep -u "$(id -u)" -f "$(basename "$a")" >/dev/null || "$a" &
+            break
+        fi
+    done
+    sleep 1
+    /usr/lib/axsde/axsde-baslangic
+    # kullanıcı dizinleri (Masaüstü, İndirilenler...)
+    command -v xdg-user-dirs-update >/dev/null && xdg-user-dirs-update
+}
+
+trap 'kill $(jobs -p) 2>/dev/null' EXIT INT TERM
+cokme=0
+ilk=1
+while :; do
+    bas=$(date +%s)
+    /usr/bin/axsde &
+    AXS=$!
+    if [ $ilk = 1 ]; then
+        ilk=0
+        sleep 1
+        yardimcilar &
+    fi
+    wait $AXS
+    kod=$?
+    echo "axsde çıktı: $kod"
+    [ $kod = 0 ] && break                      # oturumu kapat
+    if [ $(( $(date +%s) - bas )) -lt 30 ]; then cokme=$((cokme + 1)); else cokme=1; fi
+    if [ $cokme -ge 3 ]; then
+        echo "AxsDE art arda çöktü; Cinnamon'a geçiliyor"
+        for c in cinnamon-session-cinnamon cinnamon-session; do
+            command -v $c >/dev/null && exec $c
+        done
+        command -v xterm >/dev/null && exec xterm
+        exit 1
+    fi
+    sleep 1
+done

@@ -51,6 +51,19 @@ jobs:
           ./build.sh gorunum
           scripts/ci-gorunum-test.sh
 
+      - name: AxsDE Linux Mint oturumu (Cinnamon yerine) ve testi
+        run: |
+          # Ubuntu 22.04 içinde derlenir: Mint 21 (jammy) ve Mint 22 (noble) ikisinde de çalışır
+          if ! AXSDE_MINT_DOCKER=ubuntu:22.04 ./build.sh axsde-mint; then
+            echo "::warning::Docker içinde derlenemedi; yalnızca bu Ubuntu sürümüne uygun ikili derleniyor"
+            sudo rm -rf build/axsde-mint
+            sudo apt-get install -y -q gcc pkg-config dpkg-dev libxcb1-dev libxcb-composite0-dev libxcb-damage0-dev \
+              libxcb-shm0-dev libxcb-xfixes0-dev libxcb-shape0-dev libxcb-icccm4-dev libxcb-cursor-dev librsvg2-dev \
+              libpam0g-dev libcrypt-dev >/dev/null
+            ./build.sh axsde-mint
+          fi
+          scripts/ci-axsde-mint-test.sh
+
       - name: ISO açılış testi (metin + masaüstü)
         run: scripts/ci-test.sh
 
@@ -72,7 +85,7 @@ jobs:
         id: info
         run: |
           cd build/out
-          sha256sum axsos.iso axs-linux.deb axsos-gorunum.deb > SHA256SUMS
+          sha256sum axsos.iso axs-linux.deb axsos-gorunum.deb axsde-mint.deb > SHA256SUMS
           echo "size=$(du -h axsos.iso | cut -f1)" >> "$GITHUB_OUTPUT"
           echo "short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
           echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
@@ -87,6 +100,8 @@ jobs:
             build/out/SHA256SUMS
             build/out/axs-linux.deb
             build/out/axsos-gorunum.deb
+            build/out/axsde-mint.deb
+            build/out/axsde-mint*.png
             build/out/ekran.png
             build/out/test-seri.log
             build/out/tarayici-seri.log
@@ -124,6 +139,11 @@ jobs:
           **Linux Mint'i AxsOS gibi göster:** \`axsos-gorunum.deb\` kurulup \`axsos-gorunum\` çalıştırılınca
           AxsOS teması, simgeleri, duvar kâğıtları, üst çubuk + dock ve trafik ışığı pencere düğmeleri gelir
           (Cinnamon). Önceki ayarlar yedeklenir: \`axsos-gorunum geri-al\`.
+
+          **Linux Mint'te Cinnamon yerine AxsDE:** \`axsde-mint.deb\` → \`sudo apt install ./axsde-mint.deb\` →
+          \`sudo axsde-mint etkinlestir\`. AxsDE pencere yöneticisi + birleştirici olarak çalışır; bütün Mint
+          uygulamaları AxsDE pencerelerinde açılır (üst çubuk, dock, başlatıcı, bildirimler, kilit ekranı).
+          Giriş ekranının her açılışta yeniden başlatılma sorununu da düzeltir. Geri dönmek: \`sudo axsde-mint geri-al\`.
 
           **Kalıcı depolama:** sanal makineye boş bir disk ekleyin (ör. \`qemu-img create -f qcow2 veri.qcow2 20G\`,
           QEMU'ya \`-drive file=veri.qcow2,if=virtio\`); AxsOS ilk açılışta Ayarlar > Depolama'dan tek tıkla
@@ -166,8 +186,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete son-surum --yes --cleanup-tag 2>/dev/null || true
-          EK=""; for f in firefox-masaustu.png wta-masaustu.png firefox.png chrome.png; do [ -f "build/out/$f" ] && EK="$EK build/out/$f"; done
-          gh release create son-surum build/out/axsos.iso build/out/axs-linux.deb build/out/axsos-gorunum.deb build/out/SHA256SUMS build/out/ekran.png $EK \
+          EK=""; for f in firefox-masaustu.png wta-masaustu.png firefox.png chrome.png axsde-mint.png; do [ -f "build/out/$f" ] && EK="$EK build/out/$f"; done
+          gh release create son-surum build/out/axsos.iso build/out/axs-linux.deb build/out/axsos-gorunum.deb build/out/axsde-mint.deb build/out/SHA256SUMS build/out/ekran.png $EK \
             --title "AxsOS son sürüm (${{ steps.info.outputs.short }})" \
             --notes-file build/out/NOTLAR.md --prerelease --target "$GITHUB_SHA"
 
@@ -176,5 +196,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" build/out/axsos.iso build/out/axs-linux.deb build/out/axsos-gorunum.deb build/out/SHA256SUMS build/out/ekran.png \
+          gh release create "$GITHUB_REF_NAME" build/out/axsos.iso build/out/axs-linux.deb build/out/axsos-gorunum.deb build/out/axsde-mint.deb build/out/SHA256SUMS build/out/ekran.png \
             --title "AxsOS $GITHUB_REF_NAME" --notes-file build/out/NOTLAR.md
