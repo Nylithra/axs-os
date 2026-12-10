@@ -73,6 +73,14 @@ const Surf *icon_png(const char *path, int size)
     snprintf(c->path, sizeof c->path, "%s", path);
     c->size = size;
     c->s = (Surf){ 0 };
+#ifdef AXSDE_X11
+    size_t pl = strlen(path);
+    if (pl > 4 && !strcmp(path + pl - 4, ".svg")) {   /* SVG (Linux Mint simge temaları): doğrudan istenen boyutta */
+        if (plat_svg_load(path, size, &c->s) != 0)
+            c->s = (Surf){ 0 };
+        return c->s.px ? &c->s : NULL;
+    }
+#endif
     if (img_load(path, &src) != 0)
         return NULL; /* başarısızlık da önbelleğe alındı: tekrar denenmez */
     c->s = scale_down(&src, size);

@@ -328,4 +328,5 @@ static void x_close(Win *w)
 const App APP_EXTERNAL = {
     .id = "dis", .name = "Uygulama", .desc = "", .icon = IC_EXEC, .w = 480, .h = 360,
     .draw = x_draw, .key = x_key, .mouse = x_mouse, .tick = x_tick, .resize = x_resize, .close = x_close,
+    .external = 1,
 };

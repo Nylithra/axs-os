@@ -188,6 +188,8 @@ struct App {
     int  (*fds)(Win *w, int *fds, int max);
     void (*io)(Win *w, int fd);
     void (*resize)(Win *w);
+    int  (*request_close)(Win *w); /* 1 = kapatmayı uygulama üstlendi (X pencereleri) */
+    int  external;               /* ayrı süreç: dock'ta çalışan uygulama olarak görünür */
 };
 
 #define TITLE_H 40
@@ -210,7 +212,12 @@ struct Win {
     uint32_t chrome_key;/* önbelleğin hangi duruma ait olduğu */
     char app_name[64];  /* üst çubuk/dock'ta görünen ad (dış uygulamalar için) */
     const struct AppEntry *entry; /* uygulama kaydı (varsa) */
+    int nochrome;       /* başlık çubuğu yok (kendi çerçevesini çizen X uygulamaları) */
+    int alpha;          /* içerik saydam (önceden çarpılmış alfa) */
+    int fullscreen;     /* tam ekran: üst çubuk ve dock gizlenir */
+    void *plat;         /* platform verisi (X11: istemci penceresi) */
 };
+#define TH(w) ((w)->nochrome ? 0 : TITLE_H)
 
 /* ------------------------------------------------------------------ */
 /* Uygulama kaydı (apps.c): yerleşik + /usr/share/axsde/apps/ *.app     */
@@ -219,6 +226,10 @@ struct Win {
 typedef struct AppEntry {
     char id[64], name[64], desc[160], category[32];
     char exec[256], icon[256], exts[64];   /* exts: "png,jpg" gibi açabildiği dosyalar */
+    char wmclass[64];                      /* .desktop StartupWMClass (X pencereleriyle eşleşme) */
+    char keywords[96];
+    int xapp;                              /* .desktop uygulaması (exec bir komut satırı) */
+    int terminal;                          /* terminalde çalışır */
     const App *builtin;                    /* yerleşikse */
 } AppEntry;
 
@@ -440,6 +451,43 @@ void clip_io(void);
 void clip_tick(void);
 extern const char *(*ui_clip_get)(void);   /* ui.c metin alanları için */
 extern void (*ui_clip_set)(const char *);
+
+/* ------------------------------------------------------------------ */
+/* Platform katmanı: AxsOS'ta fb.c (DRM/fbdev + evdev), Linux Mint'te    */
+/* x11.c (X11 pencere yöneticisi + birleştirici)                       */
+/* ------------------------------------------------------------------ */
+
+extern int axsde_x11;               /* 1 = X11 oturumu (Linux Mint) */
+int  plat_sync(void);                /* her döngüde: konum/sıra/odak eşitle; 1 = hemen yeniden çiz */
+void plat_win_closed(Win *w);        /* pencere kapandı (platform verisini bırak) */
+int  plat_check_password(const char *pw); /* oturum sahibinin parolası (PAM); -1 desteklenmiyor */
+int  plat_svg_load(const char *path, int size, Surf *out); /* -1 desteklenmiyor */
+void plat_draw_overlays(Surf *s, Rect clip); /* menü, ipucu gibi X açılır pencereleri */
+int  plat_soft_cursor(void);         /* 1 = fare imlecini AxsDE çizer */
+int  plat_power(int what);           /* 0 kapat, 1 yeniden başlat, 2 oturumu kapat; 1 = üstlendi */
+void plat_tick(void);
+void plat_start(void);                /* uygulama kaydı hazır: varolan pencereleri yönet */
+void input_key(int code, int value); /* platform katmanından gelen tuş (linux KEY_*) */
+void input_pointer(int x, int y);
+void input_set_mods(int mods);
+extern int input_mods;
+
+/* wm.c'nin platform katmanına açtıkları */
+int  wm_list(Win ***out);            /* z sırasıyla pencereler (0 en alt) */
+int  wm_modal(void);                 /* menü/başlatıcı/iletişim/giriş ekranı açık */
+Rect wm_bar_rect(void);
+Rect wm_dock_rect(void);
+int  wm_notif_rects(Rect *out, int max);
+Win *wm_new_at(const App *app, Rect frame, int nochrome);
+void wm_begin_move(Win *w, int mx, int my);
+void wm_begin_resize(Win *w);
+void wm_toggle_max(Win *w);
+void wm_minimize(Win *w);
+void wm_set_fullscreen(Win *w, int on);
+void wm_move_win(Win *w, Rect frame);
+Rect wm_work_area(void);
+void wm_win_damage(Win *w, Rect content_part);
+extern const App APP_XWIN;
 
 /* Genel yardımcılar */
 long now_ms(void);

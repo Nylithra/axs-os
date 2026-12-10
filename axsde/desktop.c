@@ -58,8 +58,26 @@ static Rect item_rect(int i) { return cell_rect(items[i].col, items[i].row); }
 
 const char *desktop_dir(void)
 {
-    if (!ddir[0])
-        snprintf(ddir, sizeof ddir, "%s/Masaüstü", getenv("HOME") ? getenv("HOME") : "/root");
+    if (ddir[0])
+        return ddir;
+    const char *home = getenv("HOME") ? getenv("HOME") : "/root";
+    snprintf(ddir, sizeof ddir, "%s/Masaüstü", home);
+    /* Linux Mint: xdg-user-dirs (Türkçe kurulumda da "Masaüstü"; İngilizcede "Desktop") */
+    char conf[512], line[512];
+    snprintf(conf, sizeof conf, "%s/.config/user-dirs.dirs", home);
+    FILE *f = fopen(conf, "r");
+    while (f && fgets(line, sizeof line, f)) {
+        if (strncmp(line, "XDG_DESKTOP_DIR=\"", 17))
+            continue;
+        char *v = line + 17;
+        v[strcspn(v, "\"\n")] = 0;
+        if (!strncmp(v, "$HOME", 5))
+            snprintf(ddir, sizeof ddir, "%s%s", home, v + 5);
+        else if (v[0] == '/')
+            snprintf(ddir, sizeof ddir, "%s", v);
+    }
+    if (f)
+        fclose(f);
     return ddir;
 }
 

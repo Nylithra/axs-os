@@ -1,3 +1,4 @@
+#ifndef AXSDE_X11  /* X11 derlemesinde x11.c yerine geçer */
 /* AxsDE - ekran çıkışı: DRM/KMS (tercih) ya da fbdev (/dev/fb0), konsolu grafik kipine alma
  *
  * DRM "dumb buffer" doğrudan ekran belleğine eşlenir: her kare ek kopya ve sayfa hatası
@@ -282,3 +283,19 @@ void fb_present(Surf *back, Rect r)
         }
     }
 }
+
+/* ------------------------------------------------------------------ */
+/* Platform katmanı (AxsOS): her şey AxsDE'nin kendisinde              */
+/* ------------------------------------------------------------------ */
+
+int axsde_x11 = 0;
+int plat_sync(void) { return 0; }
+void plat_win_closed(Win *w) { (void)w; }
+int plat_check_password(const char *pw) { (void)pw; return -1; }
+int plat_svg_load(const char *path, int size, Surf *out) { (void)path; (void)size; (void)out; return -1; }
+void plat_draw_overlays(Surf *s, Rect clip) { (void)s; (void)clip; }
+int plat_soft_cursor(void) { return 1; }
+int plat_power(int what) { (void)what; return 0; }
+void plat_tick(void) {}
+void plat_start(void) {}
+#endif

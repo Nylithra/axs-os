@@ -14,6 +14,7 @@
 #include <ctype.h>
 #include <fcntl.h>
 #include <linux/input.h>
+#include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,9 +43,20 @@ static int last_min = -1;
 /* Hesap dosyaları                                                    */
 /* ---------------------------------------------------------------- */
 
-/* root dışındaki uid 0 hesabı (bizim hesabımız) */
+/* root dışındaki uid 0 hesabı (bizim hesabımız); Linux Mint'te oturum sahibi */
 static int read_account(void)
 {
+    if (axsde_x11) {
+        struct passwd *pw = getpwuid(getuid());
+        if (!pw)
+            return 0;
+        snprintf(user, sizeof user, "%s", pw->pw_name);
+        char g[128];
+        snprintf(g, sizeof g, "%s", pw->pw_gecos ? pw->pw_gecos : "");
+        g[strcspn(g, ",")] = 0;
+        snprintf(fullname, sizeof fullname, "%s", g[0] ? g : pw->pw_name);
+        return 1;
+    }
     FILE *f = fopen(PASSWD, "r");
     if (!f)
         return 0;
@@ -102,6 +114,8 @@ static const char *stored_hash(void)
 
 static int check_password(const char *pw)
 {
+    if (axsde_x11)
+        return plat_check_password(pw) == 1;
     const char *h = stored_hash();
     if (!h || !h[0])
         return 1;   /* parolasız hesap */
@@ -643,6 +657,12 @@ static void enter(int m)
 void login_start(void (*cb)(void))
 {
     on_done = cb;
+    if (axsde_x11) {   /* Linux Mint: girişi LightDM yaptı */
+        read_account();
+        if (cb)
+            cb();
+        return;
+    }
     if (read_account()) {
         const char *h = stored_hash();
         if (h && !h[0]) {   /* parolasız hesap: doğrudan oturum */

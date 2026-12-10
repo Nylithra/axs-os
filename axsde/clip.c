@@ -1,3 +1,4 @@
+#ifndef AXSDE_X11  /* X11 derlemesinde x11.c yerine geçer */
 /* AxsDE - pano (kopyala / yapıştır)
  *
  * Pano metni /run/pano dosyasındadır: AxsDE'nin uygulamaları, dış uygulamalar (xkopru ile
@@ -371,3 +372,4 @@ void clip_tick(void)
             next_try = now_ms() + 10000;
     }
 }
+#endif

@@ -73,11 +73,12 @@ static void dock_build(void)
         ditems[ndock++] = (DockItem){ DOCK[i], NULL };
     for (int i = 0; i < nwins && ndock < N_DOCK + 12; i++) {
         Win *w = wins[i];
-        if (w->app != &APP_EXTERNAL)
+        if (!w->app->external)
             continue;
         int dup = 0;
         for (int k = N_DOCK; k < ndock; k++)
-            if (ditems[k].win->entry && w->entry && !strcmp(ditems[k].win->entry->id, w->entry->id))
+            if ((ditems[k].win->entry && w->entry && !strcmp(ditems[k].win->entry->id, w->entry->id)) ||
+                (!ditems[k].win->entry && !w->entry && !strcmp(win_app_name(ditems[k].win), win_app_name(w))))
                 dup = 1;
         if (!dup)
             ditems[ndock++] = (DockItem){ NULL, w };
@@ -146,7 +147,7 @@ static Rect win_outer(Win *w)
 
 Rect wm_content_rect(Win *w)
 {
-    return (Rect){ w->r.x, w->r.y + TITLE_H, w->r.w, w->r.h - TITLE_H };
+    return (Rect){ w->r.x, w->r.y + TH(w), w->r.w, w->r.h - TH(w) };
 }
 
 static Rect work_area(void)
@@ -254,7 +255,8 @@ void wm_focus(Win *w)
         if (wins[k] != w && !wins[k]->minimized)
             old = wins[k];
     w->minimized = 0;
-    memmove(&wins[i], &wins[i + 1], sizeof(Win *) * (nwins - i - 1));
+    for (int k = i; k + 1 < nwins; k++)
+        wins[k] = wins[k + 1];
     wins[nwins - 1] = w;
     if (old && old != w) {
         old->dirty = 1;
@@ -272,7 +274,7 @@ void wm_win_dirty(Win *w) { w->dirty = 1; }
 void wm_set_title(Win *w, const char *title)
 {
     snprintf(w->title, sizeof w->title, "%s", title);
-    wm_damage((Rect){ w->r.x, w->r.y, w->r.w, TITLE_H });
+    wm_damage((Rect){ w->r.x, w->r.y, w->r.w, maxi(TH(w), 1) });
     damage_bar();
 }
 
@@ -282,10 +284,10 @@ static void win_resize(Win *w, int cw, int ch)
     ch = maxi(ch, w->min_h);
     Rect wa = work_area();
     cw = mini(cw, SCREEN_W);
-    ch = mini(ch, wa.h + DOCK_H - TITLE_H);
+    ch = mini(ch, wa.h + DOCK_H - TH(w));
     damage_win(w);
     w->r.w = cw;
-    w->r.h = ch + TITLE_H;
+    w->r.h = ch + TH(w);
     surf_resize(&w->content, cw, ch);
     if (w->app->resize)
         w->app->resize(w);
@@ -346,6 +348,7 @@ void wm_close(Win *w)
     damage_win(w);
     if (w->app->close)
         w->app->close(w);
+    plat_win_closed(w);
     if (drag_win == w) drag_win = NULL;
     if (resize_win == w) resize_win = NULL;
     if (grab_win == w) grab_win = NULL;
@@ -370,16 +373,23 @@ static void toggle_max(Win *w)
         w->maximized = 0;
         w->r.x = w->restore.x;
         w->r.y = w->restore.y;
-        win_resize(w, w->restore.w, w->restore.h - TITLE_H);
+        win_resize(w, w->restore.w, w->restore.h - TH(w));
     } else {
         w->restore = w->r;
         w->maximized = 1;
         Rect wa = work_area(); /* üst çubuk ile dock arası */
         w->r.x = 0;
         w->r.y = wa.y;
-        win_resize(w, SCREEN_W, wa.h - TITLE_H);
+        win_resize(w, SCREEN_W, wa.h - TH(w));
     }
     damage_win(w);
+}
+
+static void win_request_close(Win *w)
+{
+    if (w->app->request_close && w->app->request_close(w))
+        return;
+    wm_close(w);
 }
 
 static void minimize(Win *w)
@@ -414,7 +424,7 @@ static Win *win_at(int x, int y)
 /* başlık düğmeleri: 0 kapat, 1 küçült, 2 büyüt */
 static Rect title_btn_rect(Win *w, int i)
 {
-    return (Rect){ w->r.x + 14 + i * 22, w->r.y + (TITLE_H - 14) / 2, 14, 14 };
+    return (Rect){ w->r.x + 14 + i * 22, w->r.y + (TH(w) - 14) / 2, 14, 14 };
 }
 
 /* ------------------------------------------------------------------ */
@@ -641,8 +651,10 @@ static void shutdown_tick(void)
     wm_damage((Rect){ SCREEN_W / 2 - 40, SCREEN_H / 2 + 80, 80, 80 });
     if (shut_at && now_ms() >= shut_at) {
         shut_at = 0;
-        char *argv[] = { shutting == 2 ? "reboot" : "poweroff", NULL };
-        spawn_detached(argv);
+        if (!plat_power(shutting == 2 ? 1 : 0)) {
+            char *argv[] = { shutting == 2 ? "reboot" : "poweroff", NULL };
+            spawn_detached(argv);
+        }
     }
 }
 
@@ -651,7 +663,7 @@ static void do_action(int a)
     switch (a) {
     case ACT_POWEROFF: wm_shutdown(0); break;
     case ACT_REBOOT: wm_shutdown(1); break;
-    case ACT_CONSOLE: wm_quit(0); break;
+    case ACT_CONSOLE: if (!plat_power(2)) wm_quit(0); break;
     case ACT_TERMINAL: wm_open(&APP_TERMINAL, NULL); break;
     case ACT_WALLPAPER:
         wallpaper_idx = (wallpaper_idx + 1) % N_WALLPAPERS;
@@ -959,9 +971,40 @@ static void render_chrome(Win *w, int focused, int hov_idx)
                   W - 160, focused ? T.text : T.muted, w->title);
 }
 
+static void blit_premul(Surf *dst, int dx, int dy, const Surf *src)
+{
+    Rect d = rect_isect((Rect){ dx, dy, src->w, src->h }, dst->clip);
+    for (int y = d.y; y < d.y + d.h; y++) {
+        const uint32_t *sp = &src->px[(y - dy) * src->stride + (d.x - dx)];
+        uint32_t *dp = &dst->px[y * dst->stride + d.x];
+        for (int x = 0; x < d.w; x++) {
+            uint32_t p = sp[x], a = p >> 24;
+            if (a == 255) { dp[x] = p; continue; }
+            if (!a) continue;
+            uint32_t q = dp[x], ia = 255 - a;
+            uint32_t rb = ((q & 0xFF00FF) * ia >> 8) & 0xFF00FF, g = ((q & 0xFF00) * ia >> 8) & 0xFF00;
+            uint32_t r2 = ((p & 0xFF00FF) + rb), g2 = ((p & 0xFF00) + g);
+            if ((r2 >> 16) > 255) r2 = (r2 & 0xFFFF) | 0xFF0000;
+            if ((r2 & 0x1FF) > 255) r2 = (r2 & 0xFF0000) | 0xFF;
+            if (g2 > 0xFF00) g2 = 0xFF00;
+            dp[x] = 0xFF000000u | (r2 & 0xFF00FF) | (g2 & 0xFF00);
+        }
+    }
+}
+
 static void draw_window(Surf *s, Win *w, int focused)
 {
     Rect r = w->r;
+    if (w->nochrome) {   /* kendi çerçevesini çizen pencere (GTK başlık çubuğu, tam ekran...) */
+        if (w->alpha) {
+            blit_premul(s, r.x, r.y, &w->content);
+        } else {
+            if (!w->fullscreen && !w->maximized)
+                draw_shadow(s, r, 8, SHADOW, 6, focused ? 150 : 90);
+            blit(s, r.x, r.y, &w->content, (Rect){ 0, 0, w->content.w, w->content.h });
+        }
+        return;
+    }
     draw_shadow(s, r, WIN_RAD, SHADOW, 6, focused ? 150 : 90);
     int hov_idx = win_index(w) == hover_title_win ? hover_title_btn : -1;
     uint32_t key = str_hash(w->title) ^ ((uint32_t)r.w << 8) ^ (uint32_t)(focused ? 1 : 0) ^
@@ -1026,12 +1069,15 @@ static void render_scene(Rect clip, int with_overlays)
             continue;
         draw_window(&screen, w, w == f && !launcher_open);
     }
-    if (!rect_empty(rect_isect(clip, (Rect){ 0, 0, SCREEN_W, BAR_H })))
+    int full = f && f->fullscreen && !f->minimized;
+    if (!full && !rect_empty(rect_isect(clip, (Rect){ 0, 0, SCREEN_W, BAR_H })))
         draw_bar(&screen);
-    if (!rect_empty(rect_isect(clip, rect_inset(dock_rect(), -40))) || !rect_empty(rect_isect(clip, dock_tip_rect())))
+    if (!full && (!rect_empty(rect_isect(clip, rect_inset(dock_rect(), -40))) || !rect_empty(rect_isect(clip, dock_tip_rect()))))
         draw_dock(&screen);
-    if (!with_overlays)
+    if (!with_overlays) {
+        plat_draw_overlays(&screen, clip);
         return;
+    }
     if (resize_win && !rect_empty(resize_box)) {
         stroke_rrect(&screen, resize_box, WIN_RAD, 3, T.accent2);
         stroke_rrect(&screen, rect_inset(resize_box, 3), WIN_RAD - 3, 1, ALPHA(HEX(0x000000), 120));
@@ -1044,6 +1090,7 @@ static void render_scene(Rect clip, int with_overlays)
         draw_launcher(&screen);
     if (prompt_open)
         draw_prompt(&screen);
+    plat_draw_overlays(&screen, clip);
 }
 
 static void compose(void)
@@ -1071,7 +1118,7 @@ static void compose(void)
     /* üst çubuğa değen hasar, tüm çubuğu kapsasın (cam efekti tutarlı kalsın) */
     for (int i = 0; i < ndmg; i++) {
         Rect d = dmg[i];
-        int draw_cursor = !rect_empty(rect_isect(d, (Rect){ mouse_x - 2, mouse_y - 2, 26, 30 }));
+        int draw_cursor = plat_soft_cursor() && !rect_empty(rect_isect(d, (Rect){ mouse_x - 2, mouse_y - 2, 26, 30 }));
         render_scene(d, 1);
         if (draw_cursor)
             draw_arrow_cursor(&screen, mouse_x, mouse_y);
@@ -1120,7 +1167,7 @@ static void to_content(Win *w, MouseEv *e, MouseEv *out)
 {
     *out = *e;
     out->x = e->x - w->r.x;
-    out->y = e->y - w->r.y - TITLE_H;
+    out->y = e->y - w->r.y - TH(w);
 }
 
 static void launcher_mouse(MouseEv *e)
@@ -1257,14 +1304,14 @@ void wm_on_mouse(MouseEv *e)
            (her harekette pencere içeriğini yeniden oluşturmak yavaş makinede kasar) */
         Rect nb = resize_win->r;
         nb.w = clampi(e->x - nb.x, resize_win->min_w, SCREEN_W);
-        nb.h = clampi(e->y - nb.y, resize_win->min_h + TITLE_H, SCREEN_H - BAR_H);
+        nb.h = clampi(e->y - nb.y, resize_win->min_h + TH(resize_win), SCREEN_H - BAR_H);
         if (e->kind == M_MOVE) {
             damage_outline(resize_box);
             resize_box = nb;
             damage_outline(resize_box);
         } else if (e->kind == M_UP) {
             damage_outline(resize_box);
-            win_resize(resize_win, nb.w, nb.h - TITLE_H);
+            win_resize(resize_win, nb.w, nb.h - TH(resize_win));
             resize_win = NULL;
             resize_box = (Rect){ 0, 0, 0, 0 };
         }
@@ -1292,7 +1339,7 @@ void wm_on_mouse(MouseEv *e)
         }
         /* başlık düğmesi hover */
         int hw = -1, hb = -1;
-        if (w && e->y < w->r.y + TITLE_H)
+        if (w && e->y < w->r.y + TH(w))
             for (int i = 0; i < 3; i++)
                 if (rect_has(rect_inset(title_btn_rect(w, i), -4), e->x, e->y)) {
                     hw = win_index(w);
@@ -1300,13 +1347,13 @@ void wm_on_mouse(MouseEv *e)
                 }
         if (hw != hover_title_win || hb != hover_title_btn) {
             if (hover_title_win >= 0 && hover_title_win < nwins)
-                wm_damage((Rect){ wins[hover_title_win]->r.x, wins[hover_title_win]->r.y, 90, TITLE_H });
+                wm_damage((Rect){ wins[hover_title_win]->r.x, wins[hover_title_win]->r.y, 90, TH(wins[hover_title_win]) });
             hover_title_win = hw;
             hover_title_btn = hb;
             if (w)
-                wm_damage((Rect){ w->r.x, w->r.y, 90, TITLE_H });
+                wm_damage((Rect){ w->r.x, w->r.y, 90, TH(w) });
         }
-        if (w && e->y >= w->r.y + TITLE_H && w->app->mouse) {
+        if (w && e->y >= w->r.y + TH(w) && w->app->mouse) {
             MouseEv ce;
             to_content(w, e, &ce);
             w->app->mouse(w, &ce);
@@ -1356,7 +1403,7 @@ void wm_on_mouse(MouseEv *e)
             desktop_blur();
             if (w != wm_focused())
                 wm_focus(w);
-            if (e->y < w->r.y + TITLE_H) {
+            if (e->y < w->r.y + TH(w)) {
                 for (int i = 0; i < 3; i++)
                     if (rect_has(rect_inset(title_btn_rect(w, i), -4), e->x, e->y)) {
                         title_btn_win = w->id;
@@ -1401,7 +1448,7 @@ void wm_on_mouse(MouseEv *e)
             int b = title_btn;
             title_btn = -1;
             if (tw && rect_has(rect_inset(title_btn_rect(tw, b), -4), e->x, e->y)) {
-                if (b == 0) wm_close(tw);
+                if (b == 0) win_request_close(tw);
                 else if (b == 1) minimize(tw);
                 else toggle_max(tw);
             }
@@ -1409,7 +1456,7 @@ void wm_on_mouse(MouseEv *e)
         return;
     }
 
-    if (e->kind == M_WHEEL && w && w->app->mouse && e->y >= w->r.y + TITLE_H) {
+    if (e->kind == M_WHEEL && w && w->app->mouse && e->y >= w->r.y + TH(w)) {
         MouseEv ce;
         to_content(w, e, &ce);
         w->app->mouse(w, &ce);
@@ -1520,7 +1567,7 @@ void wm_on_key(KeyEv *e)
     if (m == MOD_ALT && e->code == KEY_F4) {
         Win *f = wm_focused();
         if (f)
-            wm_close(f);
+            win_request_close(f);
         return;
     }
     if (menu_open && e->code == KEY_ESC) {
@@ -1631,12 +1678,112 @@ void wm_open_file(const char *path)
 void wm_quit(int code) { quit_code = code; }
 
 /* ------------------------------------------------------------------ */
+/* Platform katmanına açılanlar (X11: istemci pencereleri)             */
+/* ------------------------------------------------------------------ */
+
+int wm_list(Win ***out) { *out = wins; return nwins; }
+int wm_modal(void) { return menu_open || launcher_open || prompt_open || login_active() || shutting; }
+Rect wm_bar_rect(void) { return (Rect){ 0, 0, SCREEN_W, BAR_H }; }
+Rect wm_dock_rect(void) { return dock_rect(); }
+Rect wm_work_area(void) { return work_area(); }
+int wm_notif_rects(Rect *out, int max)
+{
+    int n = 0;
+    for (int i = 0; i < nnotif && n < max; i++)
+        out[n++] = notif_rect(i);
+    return n;
+}
+
+/* Verilen çerçeveyle (ekran koordinatı, başlık dahil) pencere aç: kademeli yerleşim yok */
+Win *wm_new_at(const App *app, Rect frame, int nochrome)
+{
+    if (nwins >= MAX_WINS)
+        return NULL;
+    Win *w = calloc(1, sizeof *w);
+    w->id = next_id++;
+    w->app = app;
+    w->nochrome = nochrome;
+    snprintf(w->title, sizeof w->title, "%s", app->name);
+    w->min_w = 80;
+    w->min_h = 40;
+    w->r = frame;
+    w->content = surf_new(maxi(frame.w, 1), maxi(frame.h - TH(w), 1));
+    wins[nwins++] = w;
+    wm_focus(w);
+    return w;
+}
+
+void wm_begin_move(Win *w, int mx, int my)
+{
+    if (w->maximized || w->fullscreen)
+        return;
+    drag_win = w;
+    drag_dx = mx - w->r.x;
+    drag_dy = my - w->r.y;
+    mouse_x = mx;
+    mouse_y = my;
+}
+
+void wm_begin_resize(Win *w)
+{
+    if (w->maximized || w->fullscreen)
+        return;
+    resize_win = w;
+    resize_box = w->r;
+}
+
+void wm_toggle_max(Win *w) { toggle_max(w); }
+void wm_minimize(Win *w) { minimize(w); }
+
+void wm_set_fullscreen(Win *w, int on)
+{
+    if (!on == !w->fullscreen)
+        return;
+    damage_win(w);
+    if (on) {
+        w->restore = w->r;
+        w->fullscreen = 1;
+        w->r = (Rect){ 0, 0, SCREEN_W, SCREEN_H + TH(w) };
+        w->r.y = -TH(w);
+        surf_resize(&w->content, SCREEN_W, SCREEN_H);
+    } else {
+        w->fullscreen = 0;
+        w->r = w->restore;
+        surf_resize(&w->content, w->r.w, w->r.h - TH(w));
+    }
+    if (w->app->resize)
+        w->app->resize(w);
+    wm_damage_all();
+}
+
+/* İstemci kendi isteğiyle taşındı/boyutlandı */
+void wm_move_win(Win *w, Rect frame)
+{
+    damage_win(w);
+    int resized = frame.w != w->r.w || frame.h != w->r.h;
+    w->r = frame;
+    if (resized)
+        surf_resize(&w->content, maxi(frame.w, 1), maxi(frame.h - TH(w), 1));
+    damage_win(w);
+}
+
+void wm_win_damage(Win *w, Rect part)
+{
+    if (w->minimized)
+        return;
+    Rect cr = wm_content_rect(w);
+    wm_damage((Rect){ cr.x + part.x, cr.y + part.y, part.w, part.h });
+}
+
+/* ------------------------------------------------------------------ */
 /* Ana döngü                                                           */
 /* ------------------------------------------------------------------ */
 
 /* giriş yapıldı: karşılama penceresi canlı kipte her açılışta, kalıcı depolamada yalnızca ilk kez */
 static void session_start(void)
 {
+    if (axsde_x11)   /* Linux Mint: AxsOS karşılama penceresi (depolama vb.) burada anlamsız */
+        return;
     const char *mark = "/root/.config/axsde-hosgeldin";
     if (access("/run/axs-kalici", F_OK) != 0 || access(mark, F_OK) != 0) {
         wm_open(&APP_ABOUT, "welcome");
@@ -1672,6 +1819,7 @@ static void tick(void)
     clip_tick();
     login_tick();
     shutdown_tick();
+    plat_tick();
 }
 
 /* ------------------------------------------------------------------ */
@@ -1858,6 +2006,7 @@ int main(int argc, char **argv)
     desktop_init();
     if (ext_init() < 0)
         fprintf(stderr, "axsde: uygulama soketi açılamadı\n");
+    plat_start();
     update_clock();
     update_net();
     wm_damage_all();
@@ -1869,6 +2018,7 @@ int main(int argc, char **argv)
     long next_tick = now_ms() + 250, next_net = now_ms() + 5000, next_scan = now_ms() + 3000;
     while (quit_code < 0 && !got_term) {
         compose();
+        int busy = plat_sync();
         struct pollfd pfd[64];
         int kind[64]; /* -1 giriş, -2 dış uygulama soketi, >0 pencere kimliği */
         int n = 0;
@@ -1899,7 +2049,7 @@ int main(int argc, char **argv)
             }
         }
         long t = now_ms();
-        int timeout = (int)maxi(0, (int)(next_tick - t));
+        int timeout = busy ? 0 : (int)maxi(0, (int)(next_tick - t));
         int r = poll(pfd, n, timeout);
         if (r < 0 && errno != EINTR)
             break;

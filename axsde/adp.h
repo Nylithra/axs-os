@@ -18,8 +18,9 @@
 #define ADP_H
 
 #include <stdint.h>
+#include <stdlib.h>
 
-#define ADP_SOCKET "/run/axsde.sock"
+#define ADP_SOCKET (getenv("AXSDE_SOCK") ? getenv("AXSDE_SOCK") : "/run/axsde.sock")
 #define ADP_TEXT 160
 
 enum {

@@ -32,19 +32,32 @@ typedef struct {
 } FilesSt;
 
 static const struct { const char *name; const char *path; IconId ic; } PLACES[] = {
-    { "Ev", "/root", IC_HOME },
-    { "Masaüstü", "/root/Masaüstü", IC_HOME },
-    { "İndirilenler", "/root/İndirilenler", IC_FOLDER },
-    { "Resimler", "/root/Resimler", IC_FOLDER },
+    { "Ev", "~", IC_HOME },
+    { "Masaüstü", "~/Masaüstü", IC_HOME },
+    { "İndirilenler", "~/İndirilenler", IC_FOLDER },
+    { "Resimler", "~/Resimler", IC_FOLDER },
     { "Kalıcı disk", "/mnt/kalici", IC_SAVE },
     { "Axs örnekleri", "/usr/lib/axs/examples", IC_STUDIO },
     { "Axs belgeleri", "/usr/lib/axs/docs", IC_FILE },
     { "Paket deposu", "/var/lib/axpkg/repo", IC_PACKAGE },
     { "Geçici", "/tmp", IC_FOLDER },
     { "Kök dizin", "/", IC_FOLDER },
-    { "Çöp Kutusu", "/root/.cop", IC_TRASH },
+    { "Çöp Kutusu", "~/.cop", IC_TRASH },
 };
 #define N_PLACES ((int)(sizeof PLACES / sizeof PLACES[0]))
+
+/* "~" ile başlayan yer: ev dizini (AxsOS'ta /root, Linux Mint'te kullanıcının evi) */
+static const char *place_path(int i)
+{
+    static char buf[N_PLACES][PATH_MAX];
+    const char *p = PLACES[i].path;
+    if (p[0] != '~')
+        return p;
+    if (i == 1)
+        return desktop_dir();
+    snprintf(buf[i], sizeof buf[i], "%s%s", getenv("HOME") ? getenv("HOME") : "/root", p + 1);
+    return buf[i];
+}
 
 static int ent_cmp(const void *a, const void *b)
 {
@@ -344,10 +357,10 @@ static void f_draw(Win *w, Surf *s)
     fill_rect(s, (Rect){ SIDE_W - 1, 0, 1, H }, T.border);
     draw_text(s, F_UI_BOLD, 11, 18, 16, T.muted, "YERLER");
     for (int i = 0, row = 0; i < N_PLACES; i++) {
-        if (i > 0 && access(PLACES[i].path, F_OK) != 0)
+        if (i > 0 && access(place_path(i), F_OK) != 0)
             continue; /* yalnızca var olan yerler (ör. kalıcı disk etkinse) */
         Rect r = { 8, 38 + row++ * 36, SIDE_W - 16, 32 };
-        int cur = !strcmp(st->cwd, PLACES[i].path);
+        int cur = !strcmp(st->cwd, place_path(i));
         int hov = ui_hover(u, r);
         if (cur)
             fill_rrect(s, r, 8, ALPHA(T.accent, 90));
@@ -356,7 +369,7 @@ static void f_draw(Win *w, Surf *s)
         draw_icon(s, PLACES[i].ic, r.x + 8, r.y + 7, 18);
         draw_text(s, cur ? F_UI_BOLD : F_UI, 13, r.x + 34, r.y + 8, cur ? T.text : T.subtext, PLACES[i].name);
         if (ui_clicked(u, r))
-            load(w, PLACES[i].path);
+            load(w, place_path(i));
     }
 
     /* araç çubuğu */

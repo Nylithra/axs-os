@@ -349,7 +349,7 @@ void tf_draw(Surf *s, TextField *t, Rect r, const char *placeholder)
 /* Yapılandırma: /etc/axsde.conf                                       */
 /* ------------------------------------------------------------------ */
 
-#define CONF "/etc/axsde.conf"
+#define CONF (getenv("AXSDE_CONF") ? getenv("AXSDE_CONF") : "/etc/axsde.conf")
 
 void config_load(void)
 {

@@ -13,6 +13,7 @@
 int kb_layout = 0;
 const char *LAYOUT_NAMES[] = { "Türkçe Q", "İngilizce (ABD)" };
 
+#ifndef AXSDE_X11
 #define MAX_DEV 16
 typedef struct {
     int fd;
@@ -23,11 +24,17 @@ typedef struct {
 static Dev devs[MAX_DEV];
 static int ndev;
 
-static int mods, caps;
+#endif
+int input_mods;
+#define mods input_mods
+static int caps;
 static int mouse_x, mouse_y, btn_left, btn_right;
+#ifndef AXSDE_X11
 static int pend_move;
 static int rel_dx, rel_dy;
+#endif
 
+#ifndef AXSDE_X11
 #define BITS_LONG (sizeof(long) * 8)
 #define NLONGS(x) (((x) + BITS_LONG - 1) / BITS_LONG)
 static int test_bit(int bit, const unsigned long *a)
@@ -114,6 +121,8 @@ int input_fds(int *fds, int max)
             fds[n++] = devs[i].fd;
     return n;
 }
+
+#endif /* AXSDE_X11 */
 
 /* ------------------------------------------------------------------ */
 /* Klavye düzenleri: [tuş] = { normal, shift, altgr }                  */
@@ -231,6 +240,18 @@ static void on_key(int code, int value)
     wm_on_key(&k);
 }
 
+/* Platform katmanından (X11) gelen olaylar */
+void input_key(int code, int value) { on_key(code, value); }
+void input_set_mods(int m) { mods = m; }
+void input_pointer(int x, int y)
+{
+    mouse_x = x;
+    mouse_y = y;
+    MouseEv e = { M_MOVE, x, y, 0, 0, 0 };
+    wm_on_mouse(&e);
+}
+
+#ifndef AXSDE_X11
 static void flush_move(void)
 {
     if (!pend_move)
@@ -305,3 +326,4 @@ void input_read(int fd)
     }
     (void)btn_right;
 }
+#endif /* AXSDE_X11 */
